@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f3f5f4;
+  --color-surface: #ffffff;
+  --color-raised: #e9eeec;
+  --color-line: #dfe6e3;
+  --color-ink: #14211f;
+  --color-muted: #55645f;
+
+  --color-pine-950: #0f2e2b;
+  --color-pine-900: #143a36;
+  --color-pine-800: #1c4a44;
+  --color-pine-700: #28605a;
+  --color-pine-100: #dcebe6;
+  --color-lime: #d8f178;
+  --color-lime-deep: #c8e45c;
+
+  --color-success: #11683f;
+  --color-success-soft: #dcf5e6;
+  --color-warning: #7f4d06;
+  --color-warning-soft: #fdf0d3;
+  --color-danger: #a72a2a;
+  --color-danger-soft: #fde4e2;
+  --color-info: #225191;
+  --color-info-soft: #e2edfb;
+
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(15 46 43 / 0.04);
+  --shadow-pop: 0 16px 40px -12px rgb(15 46 43 / 0.28);
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body { background: var(--color-canvas); color: var(--color-ink); font-size: 0.9375rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 3px solid var(--color-pine-700); outline-offset: 2px; }
+  .on-pine :focus-visible, .on-pine:focus-visible { outline-color: var(--color-lime); }
+  button:not(:disabled), select, summary, label[for], [role="button"] { cursor: pointer; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li, dd { overflow-wrap: anywhere; }
+}
+
+@layer components {
+  .field { width: 100%; min-height: 2.75rem; border: 1px solid #b9c5c1; border-radius: 10px; background: #fff; padding: 0.5rem 0.75rem; font-size: 1rem; }
+  textarea.field { line-height: 1.55; }
+  .field[aria-invalid="true"] { border-color: var(--color-danger); }
+  .card { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+
+  dialog.modal { margin: auto; width: min(100% - 2rem, 34rem); max-height: calc(100dvh - 2rem); border-radius: 18px; background: #fff; color: inherit; box-shadow: var(--shadow-pop); overflow-y: auto; }
+  dialog.modal.wide { width: min(100% - 2rem, 68rem); }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop { background: rgb(15 46 43 / 0.45); overflow: hidden; overscroll-behavior: contain; }
+
+  /* Menyerna hör till toppradens högra hörn och behöver ingen annan placering. */
+  .corner-popover { position: fixed; inset: auto; top: 5.5rem; right: 1.25rem; margin: 0; width: min(24rem, 100vw - 2.5rem); max-height: 70dvh; overflow-y: auto; border: 1px solid var(--color-line); border-radius: 16px; background: #fff; color: inherit; box-shadow: var(--shadow-pop); }
+  .drawer { position: fixed; inset: 0 auto 0 0; margin: 0; height: 100dvh; max-height: none; width: min(18rem, 86vw); border: 0; background: var(--color-pine-950); color: #fff; }
+  .drawer::backdrop { background: rgb(15 46 43 / 0.45); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal[open] { animation: rise 180ms ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

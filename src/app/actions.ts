@@ -1,0 +1,150 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { z } from "zod";
+import { getDb, resetDemo } from "@/db/client";
+import { drawing } from "@/demo/drawings";
+import { DOCUMENT_LABEL } from "@/domain/labels";
+import { DOCUMENT_TYPES, type DocumentType } from "@/domain/types";
+import { assertDemoMode } from "@/lib/config";
+import { sha256 } from "@/lib/crypto";
+import { AppError, toPublicError } from "@/lib/errors";
+import { assertInternal, requireUser, signInAs, signOut, type User } from "@/lib/session";
+import type { Db } from "@/db/client";
+import * as authorizations from "@/services/authorizations";
+import * as cases from "@/services/cases";
+import { getCaseFor } from "@/services/case-state";
+import * as documents from "@/services/documents";
+import * as inbound from "@/services/inbound";
+import * as preflight from "@/services/preflight";
+import * as submissions from "@/services/submissions";
+import * as supplementations from "@/services/supplementations";
+
+export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string; code: string };
+
+async function attempt<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const data = await fn();
+    revalidatePath("/", "layout");
+    return { ok: true, data };
+  } catch (error) {
+    const { message, code } = toPublicError(error);
+    return { ok: false, error: message, code };
+  }
+}
+const withUser = <T>(fn: (db: Db, user: User) => Promise<T>) => attempt(async () => fn(await getDb(), await requireUser()));
+
+const uuid = z.uuid();
+const documentType = z.enum(DOCUMENT_TYPES);
+const day = z.iso.date().nullable();
+
+// Inloggning och demo
+
+export async function signIn(form: FormData): Promise<void> {
+  const internal = await signInAs(z.string().parse(form.get("email")));
+  redirect(internal ? "/admin" : "/dashboard");
+}
+export async function logOut(): Promise<void> {
+  await signOut();
+  redirect("/login");
+}
+export async function resetDemoData() {
+  return attempt(async () => { assertDemoMode(); await requireUser(); await resetDemo(); return null; });
+}
+
+/** Skapar en exempelritning med ärendets uppgifter, så att demon går att köra utan egna filer. */
+export async function uploadExample(input: { caseId: string; type: DocumentType; flawed?: boolean; replaces?: string; taskId?: string }) {
+  return withUser(async (db, user) => {
+    assertDemoMode();
+    const c = await getCaseFor(db, user, uuid.parse(input.caseId));
+    const type = documentType.parse(input.type);
+    const flawed = Boolean(input.flawed) && type === "site_plan";
+    const pdf = await drawing({ type, property: c.property_designation, project: c.title, seed: c.case_number.charCodeAt(c.case_number.length - 1), variant: flawed ? "no_north_arrow" : "ok" });
+    const filename = `${DOCUMENT_LABEL[type].toLowerCase().replace(/ /g, "_")}${flawed ? "_utan_norrpil" : ""}.pdf`;
+    await documents.uploadDocument(db, user, { caseId: c.id, type, filename, bytes: pdf.bytes, replaces: input.replaces, taskId: input.taskId });
+    return null;
+  });
+}
+
+// Ärenden och handlingar
+
+export const createCase = async (input: cases.NewCaseInput) => withUser((db, user) => cases.createCase(db, user, input));
+export const changeDocumentType = async (id: string, type: DocumentType) => withUser((db, user) => documents.changeDocumentType(db, user, uuid.parse(id), documentType.parse(type)));
+export const deleteDocument = async (id: string) => withUser((db, user) => documents.deleteDocument(db, user, uuid.parse(id)));
+
+export async function startPreflight(caseId: string) {
+  return withUser(async (db, user) => {
+    const runId = await preflight.startPreflight(db, user, uuid.parse(caseId));
+    after(() => preflight.processPreflight(db, runId));
+    return null;
+  });
+}
+
+// Fullmakt
+
+export const requestAuthorization = async (caseId: string) => withUser(async (db, user) => { await authorizations.requestAuthorization(db, user, uuid.parse(caseId)); return null; });
+export const revokeAuthorization = async (caseId: string) => withUser(async (db, user) => { await authorizations.revokeAuthorization(db, user, uuid.parse(caseId)); return null; });
+export const openSigningAsCustomer = async (caseId: string) => withUser((db, user) => authorizations.createDemoSigningLink(db, user, uuid.parse(caseId)));
+export const answerSigning = async (token: string, answer: "sign" | "decline") =>
+  attempt(async () => { await authorizations.answerSigningRequest(await getDb(), z.string().max(100).parse(token), z.enum(["sign", "decline"]).parse(answer)); return null; });
+
+// Uppgifter och notiser
+
+const taskChange = z.object({ status: z.enum(["open", "in_progress", "completed"]).optional(), assignedTo: uuid.nullable().optional() });
+export const updateTask = async (taskId: string, change: z.input<typeof taskChange>) =>
+  withUser(async (db, user) => { await supplementations.updateTask(db, user, uuid.parse(taskId), taskChange.parse(change)); return null; });
+export const markNotificationsRead = async (id?: string) => withUser(async (db, user) => {
+  await db.rows("update notifications set read_at = now() where user_id = $1 and read_at is null and ($2::uuid is null or id = $2::uuid)", [user.id, id ? uuid.parse(id) : null]);
+  return null;
+});
+
+// Intern granskning
+
+export const assignReviewer = async (caseId: string) => withUser(async (db, user) => { await cases.assignReviewer(db, user, uuid.parse(caseId)); return null; });
+export const addInternalNote = async (caseId: string, note: string) => withUser(async (db, user) => { await cases.addInternalNote(db, user, uuid.parse(caseId), z.string().parse(note)); return null; });
+export const overrideResult = async (resultId: string, value: "passed" | "failed" | "not_applicable" | null, reason: string) =>
+  withUser((db, user) => preflight.overrideResult(db, user, uuid.parse(resultId), z.enum(["passed", "failed", "not_applicable"]).nullable().parse(value), z.string().max(1000).parse(reason)));
+
+const request = z.object({
+  items: z.array(z.object({ title: z.string().trim().min(1).max(200), documentType: documentType.nullable() })).max(20),
+  message: z.string().trim().max(4000), dueDate: day, priority: z.enum(["low", "normal", "high", "urgent"]),
+});
+export const requestFromCustomer = async (caseId: string, input: z.input<typeof request>) =>
+  withUser(async (db, user) => { await supplementations.requestFromCustomer(db, user, uuid.parse(caseId), request.parse(input)); return null; });
+
+export const saveDraft = async (draftId: string, input: { subject: string; body: string }) =>
+  withUser((db, user) => submissions.saveDraft(db, user, uuid.parse(draftId), z.object({ subject: z.string().max(300), body: z.string().max(20_000) }).parse(input)));
+export const setAttachmentIncluded = async (draftId: string, documentId: string, included: boolean) =>
+  withUser((db, user) => submissions.setAttachmentIncluded(db, user, uuid.parse(draftId), uuid.parse(documentId), z.boolean().parse(included)));
+export const approveAndSend = async (draftId: string, simulateFailure: boolean) =>
+  withUser((db, user) => submissions.approveAndSend(db, user, uuid.parse(draftId), { simulateFailure: z.boolean().parse(simulateFailure) }));
+export const registerManualSubmission = async (draftId: string, receipt: string) =>
+  withUser((db, user) => submissions.registerManualSubmission(db, user, uuid.parse(draftId), z.string().max(100).parse(receipt)));
+export const reconcileSubmission = async (caseId: string, wasSent: boolean) =>
+  withUser(async (db, user) => { await submissions.reconcileSubmission(db, user, uuid.parse(caseId), z.boolean().parse(wasSent)); return null; });
+
+// Kommunens mejl
+
+const mail = z.object({ from: z.email("Ange en giltig avsändare."), to: z.email("Ange en giltig mottagare."), subject: z.string().max(300), body: z.string().trim().min(1, "Skriv ett meddelande.").max(20_000) });
+export type SimulationResult = inbound.InboundResult & { caseLabel: string | null; statusAfter: string | null; tasks: string[] };
+export async function simulateInbound(input: z.input<typeof mail>): Promise<ActionResult<SimulationResult>> {
+  return withUser(async (db, user) => {
+    assertInternal(user);
+    assertDemoMode();
+    const parsed = mail.safeParse(input);
+    if (!parsed.success) throw new AppError("INVALID", parsed.error.issues[0]!.message, 422);
+    const v = parsed.data;
+    // Samma innehåll ger samma meddelande-id, så att ett omskick beter sig som en dubblett från leverantören.
+    const messageId = `<sim-${sha256(JSON.stringify([v.from, v.to, v.subject, v.body])).slice(0, 32)}@simulator.example>`;
+    const result = await inbound.processInbound(db, { messageId, ...v });
+    const c = result.caseId ? await db.one<{ label: string; status: string }>("select property_designation || ' · ' || case_number as label, status from cases where id = $1", [result.caseId]) : undefined;
+    const tasks = await db.rows<{ title: string }>("select t.title from tasks t join supplementation_requests r on r.id = t.supplementation_request_id where r.source_email_id = $1 order by t.deduplication_key", [result.emailId]);
+    return { ...result, caseLabel: c?.label ?? null, statusAfter: c?.status ?? null, tasks: tasks.map((t) => t.title) };
+  });
+}
+export const approveInterpretation = async (emailId: string, edits: { municipalCaseNumber: string | null; deadline: string | null }) =>
+  withUser((db, user) => inbound.approveInterpretation(db, user, uuid.parse(emailId), z.object({ municipalCaseNumber: z.string().max(40).nullable(), deadline: day }).parse(edits)));
+export const linkEmail = async (emailId: string, caseId: string) => withUser(async (db, user) => { await inbound.linkEmail(db, user, uuid.parse(emailId), uuid.parse(caseId)); return null; });
+export const dismissEmail = async (emailId: string) => withUser(async (db, user) => { await inbound.dismissEmail(db, user, uuid.parse(emailId)); return null; });
