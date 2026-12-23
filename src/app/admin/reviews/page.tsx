@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/ui/link";
+import { LinkRow } from "@/components/ui/link-row";
 import clsx from "clsx";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
 import { PageHeader } from "@/components/layout/shell";
@@ -45,12 +46,12 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/admin/re
             <table className="mt-5 hidden w-full text-left text-sm lg:table">
               <thead><tr className="bg-raised text-muted [&>th]:px-3 [&>th]:py-3 [&>th]:font-medium [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl"><th scope="col">Fastighet</th><th scope="col">Företag</th><th scope="col">Kommun</th><th scope="col">Status</th><th scope="col">Granskning</th><th scope="col" className="hidden xl:table-cell">Fullmakt</th><th scope="col" className="hidden xl:table-cell">Granskare</th><th scope="col">Senast ändrad</th></tr></thead>
               <tbody>{rows.map((c) => (
-                <tr key={c.id} className="relative border-b border-line last:border-0 hover:bg-canvas [&>td]:px-3 [&>td]:py-3">
-                  <td><Link href={`/admin/reviews/${c.id}`} className="text-[0.9375rem] font-semibold after:absolute after:inset-0">{c.property_designation}</Link><span className="block text-muted">{projectTypeLabel(c.project_type)} · <span className="whitespace-nowrap">{c.case_number}</span></span></td>
+                <LinkRow key={c.id}>
+                  <td><Link href={`/admin/reviews/${c.id}`} className="text-[0.9375rem] font-semibold underline-offset-4 hover:underline">{c.property_designation}</Link><span className="block text-muted">{projectTypeLabel(c.project_type)} · <span className="whitespace-nowrap">{c.case_number}</span></span></td>
                   <td>{c.organization}</td><td>{c.municipality}</td><td><StatusBadge status={c.status} />{c.submission_failed && <span className="mt-1 block font-medium text-danger">Utskick misslyckades</span>}<Deadline day={c.municipal_deadline} /></td><td>{result(c)}</td>
                   <td className="hidden xl:table-cell">{c.authorization ? <Badge tone={AUTHORIZATION[c.authorization].tone}>{AUTHORIZATION[c.authorization].label}</Badge> : <span className="text-muted">Inte skickad</span>}</td>
                   <td className="hidden xl:table-cell">{c.reviewer ?? <span className="text-muted">Ingen</span>}</td><td className="whitespace-nowrap text-muted">{ago(c.last_activity_at)}</td>
-                </tr>))}</tbody>
+                </LinkRow>))}</tbody>
             </table>
             <ul className="mt-4 divide-y divide-line lg:hidden">{rows.map((c) => <li key={c.id} className="relative py-4"><div className="flex flex-wrap items-start justify-between gap-2"><Link href={`/admin/reviews/${c.id}`} className="font-semibold after:absolute after:inset-0">{c.property_designation}</Link><StatusBadge status={c.status} /></div><p className="text-sm text-muted">{c.organization} · {c.municipality} · {c.case_number}</p><p className="mt-2 flex flex-wrap items-center gap-3 text-sm">{result(c)}<Deadline day={c.municipal_deadline} /></p></li>)}</ul>
           </>

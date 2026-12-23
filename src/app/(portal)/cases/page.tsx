@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowDownUp, Plus, Search } from "lucide-react";
 import Link from "@/components/ui/link";
+import { LinkRow } from "@/components/ui/link-row";
 import clsx from "clsx";
 import { Deadline, DocumentProgress, StatusBadge } from "@/components/cases/bits";
 import { FilterForm } from "@/components/cases/filter-form";
@@ -94,11 +95,11 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
               </tr></thead>
               <tbody>
                 {visible.map((c) => (
-                  <tr key={c.id} className="relative border-b border-line last:border-0 hover:bg-canvas [&>td]:px-3 [&>td]:py-3">
-                    <td><Link href={`/cases/${c.id}`} className="text-[0.9375rem] font-semibold after:absolute after:inset-0">{c.property_designation}</Link><span className="block text-muted">{c.title} · <span className="whitespace-nowrap tabular-nums">{c.case_number}</span></span></td>
+                  <LinkRow key={c.id}>
+                    <td><Link href={`/cases/${c.id}`} className="text-[0.9375rem] font-semibold underline-offset-4 hover:underline">{c.property_designation}</Link><span className="block text-muted">{c.title} · <span className="whitespace-nowrap tabular-nums">{c.case_number}</span></span></td>
                     <td>{c.municipality}</td><td className="hidden 2xl:table-cell">{c.customer}</td><td><StatusBadge status={c.status} /></td><td><DocumentProgress readiness={c.readiness} /></td>
                     <td className="hidden xl:table-cell">{c.assignee}</td><td><Deadline day={deadlineOf(c)} /></td><td className="whitespace-nowrap text-muted">{ago(c.last_activity_at)}</td>
-                  </tr>
+                  </LinkRow>
                 ))}
               </tbody>
             </table>

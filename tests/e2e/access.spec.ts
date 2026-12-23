@@ -77,3 +77,15 @@ test("mobil: meny, notiser och inga sidor som sticker ut i sidled", async ({ pag
   await expect(page).toHaveURL(/\/tasks/);
   noErrors();
 });
+
+test("ett klick var som helst på en rad öppnar just det ärendet", async ({ page }) => {
+  await login(page, ANNA);
+  for (const property of ["Onsala 8:112", "Kullavik 3:71"]) {
+    await page.goto("/cases?visa=kommun");
+    const row = page.locator("tbody tr", { hasText: property });
+    // Länken får inte täcka mer än sin egen cell. I Safari täckte den annars hela tabellen.
+    expect(await row.getByRole("link").evaluate((a) => getComputedStyle(a, "::after").position)).not.toBe("absolute");
+    await row.locator("td").nth(3).click();
+    await expect(page.locator("h1").filter({ hasText: property })).toBeVisible();
+  }
+});
