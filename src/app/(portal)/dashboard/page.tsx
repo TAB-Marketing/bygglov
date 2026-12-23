@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowRight, BadgeCheck, CircleAlert, FolderOpen, Landmark, Plus } from "lucide-react";
 import Link from "@/components/ui/link";
-import clsx from "clsx";
+
 import { PageHeader } from "@/components/layout/shell";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
 import { Badge, button, Card, Empty } from "@/components/ui/primitives";
@@ -52,24 +52,21 @@ export default async function Dashboard() {
   return (
     <>
       <PageHeader title="Översikt" subtitle={attention.length ? `${attention.length} ärenden behöver en insats. ${soon} med nära eller passerad tidsfrist.` : "Inga ärenden kräver åtgärd just nu."} />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {kpis.map(({ label, value, note, href, icon: Icon }, i) => (
-          <Link key={label} href={href} className={clsx("card group p-4 transition-colors sm:p-5", i === 0 ? "on-pine bg-pine-900 text-white hover:bg-pine-800" : "hover:bg-pine-100")}>
-            <span className="flex items-start justify-between gap-2"><span className="font-medium">{label}</span><Icon size={20} strokeWidth={1.8} className={clsx("shrink-0", i === 0 ? "text-lime" : "text-pine-700")} aria-hidden /></span>
-            <span className="mt-3 block text-[2rem] leading-none font-semibold tabular-nums">{value}</span>
-            <span className={clsx("mt-2 block text-sm", i === 0 ? "text-white/80" : "text-muted")}>{note}</span>
-          </Link>
-        ))}
-      </div>
-
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-pine-950 p-5 text-white sm:px-7 sm:py-6">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="text-xl font-semibold tracking-tight">Från ritning till beslut</h2>
+          <p className="mt-1 max-w-prose text-sm text-white/85">Du lägger till handlingar och ber om fullmakt. Byggflöde granskar ansökan och följer upp kommunens svar.</p>
+        </div>
+        {user.role !== "viewer" && <Link href="/cases/new" className={button("primary")}><Plus size={18} aria-hidden />Nytt bygglovsärende</Link>}
+      </section>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card title="Att göra" action={user.role !== "viewer" && <Link href="/cases/new" className={button("primary")}><Plus size={18} aria-hidden />Nytt bygglovsärende</Link>}>
+        <Card title="Att göra" action={<Link href="/cases" className={button("outline","sm")}>Alla ärenden ({cases.length})</Link>}>
           {attention.length === 0 ? <Empty title="Inget väntar på dig">Nya åtgärder dyker upp här när något behöver kompletteras.</Empty> : (
             <ul className="divide-y divide-line">
               {attention.slice(0, 8).map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 first:pt-0 last:pb-0">
                   <div className="min-w-0 basis-52 grow">
-                    <p className="font-semibold">{c.property_designation}<span className="font-normal text-muted"> · {c.title}</span></p>
+                    <p className="font-semibold"><Link className="hover:underline" href={`/cases/${c.id}`}>{c.property_designation}</Link><span className="font-normal text-muted"> · {c.title}</span></p>
                     <p className="text-sm">{c.readiness.issues[0]?.title ?? c.next.title}{c.readiness.issues[0]?.code === "open_task" && <span className="text-muted"> · {c.municipality}</span>}</p>
                   </div>
                   <Deadline day={deadlineOf(c)} />
@@ -89,6 +86,16 @@ export default async function Dashboard() {
               <span className="text-sm">Visa fullmakt →</span>
             </Link>)}
           </Card>}
+          <Card title="Status i korthet">
+            {kpis.map(({ label, value, note, href, icon: Icon }) => (
+              <Link key={label} href={href} className="flex items-center gap-3 border-b border-line py-3 first:pt-0 last:border-0 hover:bg-canvas">
+                <Icon size={18} aria-hidden className="text-pine-700" />
+                <span className="flex-1 font-medium">{label}<span className="block text-sm font-normal text-muted">{note}</span></span>
+                <span className="text-xl font-semibold tabular-nums">{value}</span>
+              </Link>
+            ))}
+          </Card>
+          <details className="card p-4"><summary className="font-medium">Senaste aktivitet och statistik</summary>
           <Card title="Senaste aktivitet">
             <ol className="space-y-4">
               {events.map((e) => (
@@ -110,7 +117,7 @@ export default async function Dashboard() {
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card></details>
         </div>
       </div>
       {user.role === "viewer" && <p className="px-2 text-sm text-muted"><Badge tone="neutral">Läsbehörighet</Badge> Du kan se alla ärenden men inte ändra dem.</p>}

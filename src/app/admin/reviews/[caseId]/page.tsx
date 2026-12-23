@@ -10,7 +10,8 @@ import { Timeline } from "@/components/case/timeline";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
 import { DocumentViewer } from "@/components/document-viewer";
 import { PageHeader } from "@/components/layout/shell";
-import { Badge, Empty, Facts } from "@/components/ui/primitives";
+import { DemoSwitch } from "@/components/case/demo-switch";
+import { button, Badge, Empty, Facts } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { AUTHORIZATION, CHANNEL, DOCUMENT_LABEL, projectTypeLabel, REVIEW_STATUS } from "@/domain/labels";
 import { isBlocking } from "@/domain/readiness";
@@ -62,6 +63,15 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
   return (
     <>
       <PageHeader title={c.property_designation} subtitle={`${info.organization} · ${c.case_number} · ${info.municipality}`} back={{ href: "/admin/reviews", label: "Granskningskö" }} />
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-pine-100 p-4">
+        <div className="flex-1 basis-60">
+          <h2 className="font-semibold">{c.status === "submitting" ? "Kontrollera leveransen" : preparing ? c.reviewer_id && c.reviewer_id !== user.id ? "Ta över granskningen för att kunna skicka" : blockers.length ? "Kontrollera vad som saknas" : "Kontrollera mejlet och bilagorna" : c.status === "approved" || c.status === "rejected" ? "Beslutet är registrerat" : c.submitted_at ? "Ansökan är inskickad" : "Ärendet är avslutat"}</h2>
+          <p className="mt-1 text-sm">{preparing ? blockers[0] ?? "Läs granskningen och ansökan. Bekräfta sedan inskicket längst ned." : ["submitted", "registered", "under_municipal_review"].includes(c.status) ? "I demon kan du prova hur kommunens svar påverkar samma ärende." : "Följ ärendet i historiken eller byt till företagets vy."}</p>
+        </div>
+        {preparing && c.reviewer_id !== user.id && <AssignButton caseId={caseId} />}
+        {["submitted", "registered", "under_municipal_review"].includes(c.status) && <Link className={button("primary")} href={`/admin/email-simulator?arende=${caseId}`}>Simulera kommunens svar</Link>}
+        <DemoSwitch caseId={caseId} label="Demo · Visa som byggföretag" />
+      </section>
       {lastStatus?.old_status === "submitting" && <div role="alert" className="rounded-xl bg-danger-soft p-4 text-danger">
         <strong>Senaste utskicket misslyckades · {formatDateTime(lastStatus.created_at)}</strong>
         <p>Kontrollera mottagaren och bilagorna under Ansökan innan du försöker igen.</p>
@@ -70,7 +80,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
         <aside className="card space-y-6 p-5 max-lg:order-2">
           <div className="space-y-3"><StatusBadge status={c.status} /><Deadline day={c.municipal_deadline} />
             <Facts items={[["Granskare", info.reviewer ?? "Ingen"], ["Åtgärd", projectTypeLabel(c.project_type)], ["Slutkund", info.customer], ["Diarienummer", c.municipal_case_number], ["Fullmakt", authorization ? <Badge tone={AUTHORIZATION[authorization.status].tone}>{AUTHORIZATION[authorization.status].label}</Badge> : "Inte skickad"], ["Kanal", CHANNEL[info.method]]]} />
-            {c.reviewer_id !== user.id && preparing && <AssignButton caseId={caseId} />}
+
           </div>
           <section><h2 className="mb-2 font-semibold">Handlingar</h2>
             {documents.length === 0 && <p className="text-sm text-muted">Inga handlingar ännu.</p>}

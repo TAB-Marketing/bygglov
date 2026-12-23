@@ -22,7 +22,7 @@ export default async function NewCasePage() {
   for (const r of rules) (requirements[`${r.municipality_id}:${r.project_type}`] ??= []).push({ label: DOCUMENT_LABEL[r.document_type], required: r.is_required });
   return (
     <>
-      <PageHeader title="Nytt bygglovsärende" subtitle="Handlingar och fullmakt lägger du till när ärendet är skapat." back={{ href: "/cases", label: "Bygglovsärenden" }} />
+      <PageHeader title="Nytt bygglovsärende" subtitle="Börja med projektet och kontaktpersonen. Ritningarna kan vänta." back={{ href: "/cases", label: "Bygglovsärenden" }} />
       <NewCaseForm municipalities={municipalities} members={await listMembers(db, user.organizationId)} requirements={requirements} userId={user.id} />
     </>
   );
