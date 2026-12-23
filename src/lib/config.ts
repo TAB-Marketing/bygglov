@@ -6,11 +6,14 @@ const schema = z.object({
   APP_NAME: z.string().default("Byggflöde"),
   APP_URL: z.url().default("http://localhost:3000"),
   DEMO_MODE: z.enum(["true", "false"]).optional(),
-  DATA_DIR: z.string().default("./.data"),
-  MAX_FILE_SIZE_MB: z.coerce.number().positive().max(200).default(25),
+  DATABASE_URL: z.string().optional(),
+  DATABASE_URL_UNPOOLED: z.string().optional(),
+  DATA_DIR: z.string().optional(),
+  MAX_FILE_SIZE_MB: z.coerce.number().positive().max(200).optional(),
 });
 
 const env = schema.parse(process.env);
+const onVercel = process.env.VERCEL === "1";
 
 export const config = {
   appName: env.APP_NAME,
@@ -18,8 +21,13 @@ export const config = {
   // I utveckling är demo standard. I produktion krävs ett uttryckligt val, så att en
   // felkonfigurerad driftsättning aldrig tyst öppnar demoinloggningen.
   demoMode: env.DEMO_MODE ? env.DEMO_MODE === "true" : process.env.NODE_ENV !== "production",
-  dataDir: env.DATA_DIR,
-  maxFileSizeMb: env.MAX_FILE_SIZE_MB,
+  // En direkt anslutning behövs för search_path, som en transaktionspool inte behåller.
+  databaseUrl: env.DATABASE_URL_UNPOOLED || env.DATABASE_URL || null,
+  // På Vercel går bara /tmp att skriva till, och innehållet försvinner när instansen stängs av.
+  dataDir: env.DATA_DIR ?? (onVercel ? "/tmp/byggflode" : "./.data"),
+  isTemporary: onVercel && !(env.DATABASE_URL_UNPOOLED || env.DATABASE_URL),
+  // Vercel tar emot högst 4,5 MB per anrop.
+  maxFileSizeMb: Math.min(env.MAX_FILE_SIZE_MB ?? 25, onVercel ? 4 : Infinity),
   inboundDomain: "inkorg.byggflode.example",
   senderAddress: "bygglov@byggflode.example",
 };

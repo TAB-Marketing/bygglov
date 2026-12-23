@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  serverExternalPackages: ["@electric-sql/pglite", "pdfjs-dist"],
-  outputFileTracingIncludes: { "/**": ["./supabase/migrations/*.sql"] },
+  serverExternalPackages: ["@electric-sql/pglite", "pdfjs-dist", "pg"],
+  outputFileTracingIncludes: { "/**": ["./supabase/migrations/*.sql", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
   poweredByHeader: false,
   async headers() {
     return [

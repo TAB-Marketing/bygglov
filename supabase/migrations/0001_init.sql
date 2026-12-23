@@ -435,7 +435,7 @@ create trigger case_events_append_only before update on case_events for each row
 create trigger audit_logs_append_only before update or delete on audit_logs for each row execute function forbid_change();
 
 do $$ declare t text; begin
-  for t in select tablename from pg_tables where schemaname = 'public' loop
-    execute format('alter table public.%I enable row level security', t);
+  for t in select tablename from pg_tables where schemaname = current_schema() loop
+    execute format('alter table %I.%I enable row level security', current_schema(), t);
   end loop;
 end $$;

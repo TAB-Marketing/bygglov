@@ -1,6 +1,6 @@
 # Status mot specifikationen
 
-Uppdaterad 2026-12-22. **Klar** betyder byggd och testad i demoläge.
+Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 
 | Område | Status | Kommentar |
 |---|---|---|
@@ -13,7 +13,7 @@ Uppdaterad 2026-12-22. **Klar** betyder byggd och testad i demoläge.
 | Kompletteringar, uppgifter, notiser, tidslinje | Klar | |
 | Isolering mellan företag | Klar i servern | RLS är inte provad i Supabase |
 | Kommuner och krav | Delvis | Går att läsa men inte redigera. Exempeldata |
-| Supabase (databas, inloggning, fillagring) | Inte byggt | Schemat är Postgres. Klienten återstår |
+| Supabase (databas, inloggning, fillagring) | Inte byggt | Appen kan använda en vanlig Postgres. Inloggning och fillagring återstår |
 | Riktig AI, e-post och BankID | Inte byggt | Gränssnitt finns för AI och e-post |
 | Webhook för inkommande mejl | Inte byggt | Logiken finns i `processInbound` |
 | CSV-import och CRM-webhook | Inte byggt | |
@@ -22,7 +22,7 @@ Uppdaterad 2026-12-22. **Klar** betyder byggd och testad i demoläge.
 ## Avvikelser från specifikationen
 
 - **Utseendet** följer inspirationsbilden (mörkgrön sidomeny, lime) i stället för färgerna i avsnitt 8.2.
-- **PGlite i stället för SQLite.** Demon kör Postgres, så samma SQL gäller i Supabase.
+- **PGlite i stället för SQLite.** Demon kör Postgres, så samma SQL gäller i Supabase. På Vercel används en ansluten Postgres.
 - **RLS utan policyer.** Klienter nekas allt och servern kontrollerar behörighet. Policyer per organisation behövs först om webbläsaren ska läsa direkt från databasen.
 - **Personnummer samlas inte in**, eftersom inget i flödet behöver dem.
 

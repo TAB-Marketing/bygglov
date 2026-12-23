@@ -1,23 +1,14 @@
 import "server-only";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { config } from "./config";
+import type { Q } from "@/db/client";
 
-/** Privat fillagring utanför public. Filer lämnas bara ut via behörighetskontrollerade routes. */
-const root = () => path.resolve(/* turbopackIgnore: true */ process.cwd(), config.dataDir, "storage");
-
-function resolve(storagePath: string): string {
-  const full = path.resolve(root(), storagePath);
-  if (!full.startsWith(root() + path.sep)) throw new Error("Invalid storage path");
-  return full;
-}
-
+/** Privat fillagring i databasen. Filer lämnas bara ut via behörighetskontrollerade routes. */
 export const storage = {
-  async put(storagePath: string, bytes: Uint8Array) {
-    const full = resolve(storagePath);
-    await mkdir(path.dirname(full), { recursive: true });
-    await writeFile(full, bytes);
+  async put(q: Q, path: string, bytes: Uint8Array) {
+    await q.rows("insert into stored_files (path, content) values ($1, $2)", [path, Buffer.from(bytes)]);
   },
-  get: (storagePath: string) => readFile(resolve(storagePath)),
-  clear: () => rm(root(), { recursive: true, force: true }),
+  async get(q: Q, path: string): Promise<Uint8Array<ArrayBuffer>> {
+    const file = await q.one<{ content: Uint8Array }>("select content from stored_files where path = $1", [path]);
+    if (!file) throw new Error(`Stored file is missing: ${path}`);
+    return new Uint8Array(file.content);
+  },
 };

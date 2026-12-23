@@ -29,6 +29,7 @@ export default function LoginPage() {
             <>
               <h2 className="text-2xl font-semibold">Välj hur du vill se demon</h2>
               <p className="mt-1 mb-6 text-muted">Inget lösenord behövs. Du kan byta roll när som helst.</p>
+              {config.isTemporary && <p className="mb-6 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning"><strong className="font-semibold">Ingen databas är ansluten.</strong> Ändringar kan försvinna och du kan bli utloggad när som helst.</p>}
               <form action={signIn} className="space-y-3">
                 {choices.map(({ email, title, text, icon: Icon }) => (
                   <button key={email} name="email" value={email} className="card group flex w-full items-center gap-4 border border-line p-5 text-left transition-colors hover:border-pine-700">

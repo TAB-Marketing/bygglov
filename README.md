@@ -53,6 +53,15 @@ Välj **Återställ demodata** i sidomenyn, eller stoppa appen och kör `npm run
 
 Next.js (App Router), React, TypeScript i strikt läge, Tailwind CSS, Zod, Vitest och Playwright. Demon använder PGlite, som är Postgres i samma process. Därför kan schemat i `supabase/migrations` återanvändas i Supabase. [ARCHITECTURE.md](ARCHITECTURE.md) beskriver uppbyggnaden.
 
+## Köra demon på Vercel
+
+1. Importera repot. `vercel.json` väljer Next.js och kör i Frankfurt.
+2. Sätt miljövariabeln `DEMO_MODE` till `true`.
+3. Skapa en Postgres-databas under **Storage** i projektet, till exempel Neon i Frankfurt, och anslut den. Då sätts `DATABASE_URL`.
+4. Driftsätt igen. Tabeller och exempeldata skapas vid första besöket.
+
+Utan databas startar appen ändå, men ändringar försvinner och du kan bli utloggad när som helst. Behåll Vercels inloggningsskydd (Deployment Protection), eftersom vem som helst med adressen annars kan välja demokonto. Filer får vara högst 4 MB på Vercel.
+
 ## Tester
 
 ```bash
@@ -69,11 +78,11 @@ Webbläsartesterna behöver Chromium, som installeras med `npx playwright instal
 
 Inget av det här är byggt än. Avsnitten visar var varje del ska kopplas in.
 
-**Supabase och migrationer.** Kör `supabase link` och `supabase db push` för att skapa schemat. Skriv sedan en databasklient med samma gränssnitt som `Db` i `src/db/client.ts`. Radnivåsäkerhet (RLS) är påslagen utan policyer, så anonyma och inloggade klienter nekas allt. Servern sköter behörigheten. Migrationen är körd i PGlite men inte i Supabase.
+**Supabase och migrationer.** Kör `supabase link` och `supabase db push` för att skapa schemat. Appen kan redan använda en vanlig Postgres genom `DATABASE_URL`, men skapar då tabellerna i ett eget schema, `byggflode`. Radnivåsäkerhet (RLS) är påslagen utan policyer, så anonyma och inloggade klienter nekas allt. Servern sköter behörigheten. Migrationerna är körda i PGlite och Postgres 16, men inte i Supabase.
 
 **Inloggning.** Byt ut demovalet i `src/lib/session.ts` mot Supabase Auth.
 
-**Fillagring.** Filer sparas lokalt av `src/lib/storage.ts`. Skapa en privat bucket och byt ut funktionerna där. Filer ska även i fortsättningen hämtas genom `/api/documents/[id]`, som kontrollerar behörighet.
+**Fillagring.** Filerna sparas i databasen av `src/lib/storage.ts`. Det räcker för en demo. Skapa en privat bucket och byt ut funktionerna där innan mängden filer växer. Filer ska även i fortsättningen hämtas genom `/api/documents/[id]`, som kontrollerar behörighet.
 
 **AI-granskning.** Implementera `ReviewProvider` i `src/providers/review.ts`. Svaret valideras mot `drawingCheckSchema` innan det sparas.
 
@@ -87,7 +96,7 @@ Inget av det här är byggt än. Avsnitten visar var varje del ska kopplas in.
 
 **CSV-import och CRM-webhook.** Inte byggda. Båda bör anropa `createCase` i `src/services/cases.ts`.
 
-**Driftsättning.** Demon ska köras lokalt. PGlite och filerna ligger på disk i en enda process, så plattformar som Vercel fungerar inte förrän databas och fillagring är utbytta. I produktionsläge kräver appen `DEMO_MODE=true` för att demokontona ska fungera. Lägg aldrig ut den öppet med riktiga uppgifter, eftersom vem som helst då kan välja konto.
+**Driftsättning.** Demon går att köra på Vercel, se nedan. I produktionsläge kräver appen `DEMO_MODE=true` för att demokontona ska fungera. Lägg aldrig ut den öppet med riktiga uppgifter, eftersom vem som helst då kan välja konto.
 
 ## Kända begränsningar
 

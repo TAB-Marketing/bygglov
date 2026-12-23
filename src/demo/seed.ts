@@ -1,6 +1,6 @@
 import "server-only";
 import { sha256 } from "@/lib/crypto";
-import type { Db, Q } from "@/db/client";
+import type { Q } from "@/db/client";
 import { buildCoverLetter } from "@/domain/cover-letter";
 import { attachmentFilename } from "@/domain/documents";
 import { PARSER_VERSION, parseMunicipalEmail } from "@/domain/email-parser";
@@ -73,20 +73,18 @@ const CASES: Spec[] = [
   { org: "C", title: "Villa Storvreta", property: "Storvreta 47:9", city: "Uppsala", address: "Provgatan 1", municipality: "Uppsala", type: house, model: "Nord 2", customer: ["Elin", "Testvall"], stage: "processing", age: 58 },
 ];
 
-export async function seed(db: Db): Promise<void> {
-  await db.tx(async (q) => {
-    await seedBase(q);
-    const ordered = [...CASES].sort((a, b) => b.age - a.age);
-    const perYear = new Map<number, number>();
-    for (const [i, spec] of ordered.entries()) {
-      const year = Number(toDay(new Date(Date.now() - spec.age * 86_400_000)).slice(0, 4));
-      const n = (perYear.get(year) ?? 12) + 1;
-      perYear.set(year, n);
-      await seedCase(q, spec, `BF-${year}-${String(n).padStart(4, "0")}`, i);
-    }
-    for (const [year, last] of perYear) await q.rows("insert into case_number_counters values ($1, $2)", [year, last]);
-    await seedUnmatched(q);
-  });
+export async function seed(q: Q): Promise<void> {
+  await seedBase(q);
+  const ordered = [...CASES].sort((a, b) => b.age - a.age);
+  const perYear = new Map<number, number>();
+  for (const [i, spec] of ordered.entries()) {
+    const year = Number(toDay(new Date(Date.now() - spec.age * 86_400_000)).slice(0, 4));
+    const n = (perYear.get(year) ?? 12) + 1;
+    perYear.set(year, n);
+    await seedCase(q, spec, `BF-${year}-${String(n).padStart(4, "0")}`, i);
+  }
+  for (const [year, last] of perYear) await q.rows("insert into case_number_counters values ($1, $2)", [year, last]);
+  await seedUnmatched(q);
 }
 
 async function seedBase(q: Q) {

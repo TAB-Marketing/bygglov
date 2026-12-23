@@ -9,7 +9,7 @@ import type { User } from "@/lib/session";
 process.env.DEMO_MODE = "true";
 process.env.DATA_DIR = path.relative(process.cwd(), mkdtempSync(path.join(tmpdir(), "bf-")));
 
-const { openDatabase, migrate } = await import("@/db/client");
+const { openDatabase, openPostgres, migrate } = await import("@/db/client");
 const { seed } = await import("@/demo/seed");
 const { drawing } = await import("@/demo/drawings");
 const { scenarioById } = await import("@/demo/scenarios");
@@ -25,8 +25,11 @@ const { requestFromCustomer, updateTask } = await import("@/services/supplementa
 let db: Db;
 const people: Record<string, User> = {};
 beforeAll(async () => {
-  db = await openDatabase();
-  await migrate(db);
+  // Med TEST_DATABASE_URL körs samma flöden mot en vanlig Postgres. Schemat byggflode där töms.
+  const url = process.env.TEST_DATABASE_URL;
+  db = url ? openPostgres(url) : await openDatabase();
+  if (url) await db.exec("drop schema if exists byggflode cascade; drop schema if exists byggflode_meta cascade");
+  await migrate(db, db);
   await seed(db);
   const rows = await db.rows<User & { first_name: string }>(
     `select p.id, p.first_name, p.first_name || ' ' || p.last_name as name, p.email, coalesce(i.role, m.role::text) as role, i.user_id is not null as "isInternal", m.organization_id as "organizationId", '' as "organizationName"

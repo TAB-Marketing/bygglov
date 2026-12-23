@@ -83,7 +83,7 @@ export async function signInAs(email: string): Promise<User["isInternal"]> {
   if (previous) await db.rows("delete from sessions where token_hash = $1", [sha256(previous)]);
   const token = randomToken();
   await db.rows("insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + interval '7 days')", [sha256(token), profile.id]);
-  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 7 * 86_400, secure: process.env.NODE_ENV === "production" && process.env.APP_URL?.startsWith("https") });
+  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 7 * 86_400, secure: process.env.NODE_ENV === "production" && (process.env.VERCEL === "1" || process.env.APP_URL?.startsWith("https")) });
   return profile.internal;
 }
 

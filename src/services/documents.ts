@@ -26,7 +26,7 @@ export async function storeDocument(q: Q, doc: NewDocument): Promise<string> {
   const group = doc.groupId ?? randomUUID();
   const version = doc.version ?? 1;
   const storagePath = `${doc.organizationId}/${doc.caseId}/${group}/${version}/${randomUUID()}.${EXT[doc.mimeType] ?? "bin"}`;
-  await storage.put(storagePath, doc.bytes);
+  await storage.put(q, storagePath, doc.bytes);
   const row = await q.one<{ id: string }>(
     `insert into documents (organization_id, case_id, document_group_id, document_type, original_filename, storage_path, mime_type,
        file_size_bytes, checksum_sha256, version, source, uploaded_by, page_count, text_content, created_at, review_status)

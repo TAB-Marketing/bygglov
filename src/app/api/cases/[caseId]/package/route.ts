@@ -24,7 +24,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/case
       [`${c.case_number}_00_Forsattsblad.pdf`]: cover.bytes,
       [`${c.case_number}_Foljebrev.txt`]: new TextEncoder().encode(`${draft.subject}\n\n${draft.body_text}\n`),
     };
-    for (const a of attachments) files[a.filename] = new Uint8Array(await storage.get(a.storage_path));
+    for (const a of attachments) files[a.filename] = await storage.get(db, a.storage_path);
     return new Response(zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>, {
       headers: { "Content-Type": "application/zip", "Content-Disposition": attachmentHeader("attachment", `${c.case_number}.zip`), "Cache-Control": "private, no-store" },
     });

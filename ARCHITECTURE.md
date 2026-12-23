@@ -9,8 +9,7 @@ flowchart LR
   G[Intern granskare] --> UI
   UI[Next.js: sidor, server actions, API] --> SV[src/services: behörighet och transaktioner]
   SV --> D[src/domain: rena regler]
-  SV --> DB[(Postgres, PGlite i demon)]
-  SV --> F[Filer på disk]
+  SV --> DB[(Postgres eller PGlite, med filer)]
   SV --> P[src/providers: AI och e-post, simulerade]
 ```
 
@@ -28,7 +27,8 @@ flowchart LR
 - **En granskning gäller exakt det underlag den gjordes på.** Den sparar ett fingeravtryck. Ändras en handling blir granskningen inaktuell och ansökan kan inte skickas.
 - **Databasen är sista spärren.** Unika index stoppar dubbla inskick per utkast och dubbel behandling av samma mejl. Sammansatta främmande nycklar stoppar kopplingar mellan företag.
 - **Osäkerhet går till en människa.** Beslut, motstridiga nummer, okända avsändare och mejl utan träff ändrar aldrig ett ärende automatiskt.
-- **PGlite i demon.** Den kräver ingen installation och kör samma SQL som Supabase. Nackdelen är att bara en process kan använda databasen.
+- **PGlite i demon.** Den kräver ingen installation och kör samma SQL som Supabase. Nackdelen är att bara en process kan använda databasen. Med `DATABASE_URL` används därför en vanlig Postgres.
+- **En ändring i taget.** PGlite kör transaktioner i följd. I Postgres ger ett lås samma ordning, så att spärrarna mot dubbla inskick gäller även med flera serverinstanser.
 
 ## Datamodell
 
@@ -174,7 +174,7 @@ Systemet lagrar namn, kontaktuppgifter och fastighet för slutkunden, men inte p
 
 ## När systemet växer
 
-1. Byt PGlite mot Supabase och den lokala disken mot privat fillagring.
+1. Flytta till Supabase, och flytta filerna från databasen till privat fillagring. Dela upp låset per ärende.
 2. Flytta granskning och utskick till en jobbkö med omförsök.
 3. Ge varje granskare tillgång bara till de kunder som personen ansvarar för.
 4. Versionshantera kommunkraven med källa och giltighetsdatum. Tabellerna är förberedda med version.
