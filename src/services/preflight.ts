@@ -49,6 +49,8 @@ export async function saveResults(q: Q, runId: string, results: CheckOutcome[]):
       [runId, r.documentId, r.documentType, r.key, r.title, r.method, r.result, r.severity, r.confidence, r.explanation, r.recommendation, r.page, r.source, i],
     );
   }
+  // Handlingar utan egen kontroll, som ansökningsblanketten, är inte granskade till innehållet. En människa behöver läsa dem.
+  await q.rows("update documents set review_status = 'manual_review' where is_current and deleted_at is null and review_status = 'pending' and source in ('customer_upload','internal_upload') and case_id = (select case_id from preflight_runs where id = $1)", [runId]);
   for (const id of new Set(results.map((r) => r.documentId).filter((x) => x !== null))) {
     await q.rows("update documents set review_status = $1 where id = $2", [documentReviewStatus(results.filter((r) => r.documentId === id)), id]);
   }
@@ -73,6 +75,24 @@ export async function startPreflight(db: Db, user: User, caseId: string): Promis
     await syncCase(q, caseId);
     return run.id;
   });
+}
+
+/**
+ * När kunden har gjort klart sina kompletteringar granskas de nya handlingarna direkt.
+ * Annars blir ärendet stående som "granskas" utan att någon har startat granskningen.
+ */
+export async function reviewAfterTasks(db: Db, user: User, caseId: string): Promise<string | null> {
+  const { case: c, readiness, preflight } = await loadCaseState(db, caseId);
+  if (c.status !== "supplementation_review" && c.status !== "reviewing") return null;
+  const others = readiness.issues.filter((i) => i.code !== "preflight" && i.code !== "authorization");
+  if (others.length > 0 || !readiness.issues.some((i) => i.code === "preflight") || !preflight || preflight.status === "queued" || preflight.status === "processing") return null;
+  try {
+    return await startPreflight(db, user, caseId);
+  } catch (error) {
+    // Uppgiften är redan sparad. Granskningen går att starta för hand.
+    if (error instanceof AppError) return null;
+    throw error;
+  }
 }
 
 export async function processPreflight(db: Db, runId: string, stepDelayMs = 800): Promise<void> {

@@ -26,13 +26,14 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
   const get = (key: string) => { const v = raw[key]; return typeof v === "string" ? v : ""; };
 
   const views: Record<string, { label: string; test: (c: CaseListItem) => boolean }> = {
-    alla: { label: "Alla", test: () => true },
+    alla: { label: "Alla", test: (c) => c.status !== "archived" || get("status") === "archived" },
     pagaende: { label: "Pågående", test: (c) => !CLOSED.includes(c.status) },
     mina: { label: "Mina", test: (c) => c.assigned_to === user.id },
     atgard: { label: "Kräver åtgärd", test: needsCustomer },
     fullmakt: { label: "Väntar på fullmakt", test: (c) => c.authorization === "pending" },
     kommun: { label: "Hos kommunen", test: (c) => AT_MUNICIPALITY.includes(c.status) },
-    beviljade: { label: "Beviljade", test: (c) => c.status === "approved" },
+    beviljade: { label: "Beviljade", test: (c) => c.decision_type === "approved" },
+    arkiv: { label: "Arkiverade", test: (c) => c.status === "archived" },
   };
   const view = views[get("visa")] ? get("visa") : "alla";
   const q = get("q").toLowerCase().trim();

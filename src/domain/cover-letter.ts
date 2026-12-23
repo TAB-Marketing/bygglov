@@ -1,6 +1,9 @@
 import { DOCUMENT_LABEL, PROJECT_TYPES, type ProjectType } from "./labels";
 import type { DocumentType } from "./types";
 
+/** En komplettering kan vara ett svar i text, utan nya handlingar. Då skriver granskaren svaret här. */
+export const ANSWER_PLACEHOLDER = "[Skriv svaret till kommunen här]";
+
 type Input = {
   caseNumber: string;
   municipalCaseNumber: string | null;
@@ -23,9 +26,7 @@ export function buildCoverLetter(input: Input): { subject: string; body: string 
 
 Härmed kompletterar vi ansökan om bygglov avseende ${phrase} på fastigheten ${input.propertyDesignation}${input.municipalCaseNumber ? `, ert diarienummer ${input.municipalCaseNumber}` : ""}.
 
-Bifogat finns följande handlingar:
-
-${list}
+${input.attachments.length > 0 ? `Bifogat finns följande handlingar:\n\n${list}` : ANSWER_PLACEHOLDER}
 
 Vi tar gärna emot en bekräftelse på att kompletteringen har kommit in.
 

@@ -36,7 +36,7 @@ export function ReviewResults({ run, results, viewHref, renderActions }: {
   groups.sort((a, b) => b[1].filter(isBlocking).length - a[1].filter(isBlocking).length);
   return (
     <div className="space-y-5">
-      {!run.isCurrent && <p className="rounded-xl bg-warning-soft px-4 py-3 font-medium text-warning">Handlingarna har ändrats sedan granskningen. Resultatet nedan gäller de tidigare versionerna.</p>}
+      {!run.isCurrent && <p className="rounded-xl bg-warning-soft px-4 py-3 font-medium text-warning">Underlaget har ändrats sedan granskningen. Resultatet nedan gäller det tidigare underlaget.</p>}
       <div className={clsx("rounded-2xl p-5", blocking ? "bg-danger-soft" : review ? "bg-warning-soft" : "bg-success-soft")}>
         <p className="text-lg font-semibold">{blocking ? (blocking === 1 ? "En sak måste åtgärdas" : `${blocking} saker måste åtgärdas`) : review ? "Inget som stoppar ansökan" : "Inga avvikelser"}</p>
         <p className="mt-1">{results.length} kontroller: {passed} godkända, {review} att se över, {blocking} blockerande.</p>

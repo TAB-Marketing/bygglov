@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { changeDocumentType, deleteDocument, uploadExample } from "@/app/actions";
 import { DOCUMENT_LABEL, REVIEW_STATUS } from "@/domain/labels";
 import { DOCUMENT_TYPES, type DocumentType } from "@/domain/types";
+import { CompleteTask } from "./complete-task";
 import { DocumentViewer } from "../document-viewer";
 import { Dialog } from "../ui/dialog";
 import { Badge, button } from "../ui/primitives";
@@ -75,9 +76,10 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
             {tasks.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 basis-60 grow"><p className="font-medium">{t.title}</p><p className="text-sm text-muted">{t.source === "municipality" ? "Begärt av kommunen" : "Begärt av Byggflöde"}{t.deadline && `, senast ${t.deadline}`}</p></div>
-                {canEdit && t.type && <div className="flex flex-wrap gap-2">
-                  {demo && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(t.type!, { taskId: t.id, replaces: current.find((d) => d.type === t.type && !d.locked)?.id })}><Sparkles size={15} aria-hidden />Använd exempel</button>}
-                  <button type="button" className={button("dark", "sm")} onClick={() => pick({ taskId: t.id, type: t.type!, replaces: current.find((d) => d.type === t.type && !d.locked)?.id })}><Upload size={15} aria-hidden />Ladda upp</button>
+                {canEdit && <div className="flex flex-wrap gap-2">
+                  <CompleteTask id={t.id} title={t.title} needsDocument={Boolean(t.type)} quiet />
+                  {demo && t.type && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(t.type!, { taskId: t.id, replaces: current.find((d) => d.type === t.type && !d.locked)?.id })}><Sparkles size={15} aria-hidden />Använd exempel</button>}
+                  <button type="button" className={button("dark", "sm")} onClick={() => pick({ taskId: t.id, type: t.type ?? undefined, replaces: t.type ? current.find((d) => d.type === t.type && !d.locked)?.id : undefined })}><Upload size={15} aria-hidden />Ladda upp</button>
                 </div>}
               </li>
             ))}

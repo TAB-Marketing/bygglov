@@ -59,7 +59,7 @@ erDiagram
 
 ## Ärendets status
 
-Definieras i `src/domain/state-machine.ts`. Diagrammet visar huvudvägarna. Öppna ärenden kan också återkallas och avslutade ärenden arkiveras.
+Definieras i `src/domain/state-machine.ts`. Diagrammet visar huvudvägarna. Öppna ärenden kan också återkallas och avslutade ärenden arkiveras. Kommunen kan höra av sig medan en komplettering förbereds, så en ny begäran eller ett beslut tas emot även då. Efter en skickad komplettering går ärendet tillbaka till `under_municipal_review` om kommunen redan hade börjat handlägga det.
 
 ```mermaid
 stateDiagram-v2

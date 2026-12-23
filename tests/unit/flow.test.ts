@@ -13,11 +13,11 @@ const { openDatabase, openPostgres, migrate } = await import("@/db/client");
 const { seed } = await import("@/demo/seed");
 const { drawing } = await import("@/demo/drawings");
 const { scenarioById } = await import("@/demo/scenarios");
-const { createCase } = await import("@/services/cases");
+const { createCase, updateCase, withdrawCase, archiveCase } = await import("@/services/cases");
 const { loadCaseState, syncCase } = await import("@/services/case-state");
 const { uploadDocument, getDocumentFor, deleteDocument } = await import("@/services/documents");
 const auth = await import("@/services/authorizations");
-const { startPreflight, processPreflight, listResults, overrideResult } = await import("@/services/preflight");
+const { startPreflight, processPreflight, listResults, overrideResult, reviewAfterTasks } = await import("@/services/preflight");
 const sub = await import("@/services/submissions");
 const inbound = await import("@/services/inbound");
 const { requestFromCustomer, updateTask } = await import("@/services/supplementations");
@@ -280,5 +280,145 @@ describe("inkommande mejl som ska stanna hos en människa", () => {
     expect(r.status).toBe("pending_review");
     expect(r.reviewReasons.join()).toContain("skiljer sig");
     expect((await loadCaseState(db, c.id)).case.municipal_case_number).toBe(c.municipal_case_number);
+  });
+});
+
+describe("när allt inte går som planerat", () => {
+  const LETTER = { from: "bygglov@goteborg.example", to: "bygglov@byggflode.example" };
+  const send = (caseNumber: string, body: string) => inbound.processInbound(db, { ...LETTER, messageId: crypto.randomUUID(), subject: `Ert ärende ${caseNumber}`, body });
+  const caseOf = async (id: string) => (await loadCaseState(db, id)).case;
+  async function submitted() {
+    const id = await readyCase();
+    await sub.approveAndSend(db, who("Lina"), (await draftOf(id)).id);
+    return id;
+  }
+  const input = async (id: string) => {
+    const c = await caseOf(id);
+    return {
+      propertyDesignation: c.property_designation, propertyAddress: "", postalCode: "", city: "", municipalityId: c.municipality_id, title: c.title, projectType: "new_single_family_house" as const,
+      houseModel: "", description: "", externalReference: "", assignedTo: c.assigned_to!, firstName: "Kim", lastName: "Testsson", email: "kim@slutkund.example", phone: "",
+    };
+  };
+
+  it("rättad fastighet kräver ny fullmakt, ny granskning och nytt utkast", async () => {
+    const id = await readyCase();
+    const draft = await draftOf(id);
+    expect(await updateCase(db, who("Anna"), id, { ...await input(id), title: "Nytt namn" })).toEqual({ authorizationRevoked: false });
+    expect(await status(id)).toBe("ready_for_submission");
+    expect(await updateCase(db, who("Anna"), id, { ...await input(id), propertyDesignation: "Testby 1:24" })).toEqual({ authorizationRevoked: true });
+    const state = await loadCaseState(db, id);
+    expect(state.case.status).toBe("reviewing");
+    expect(state.readiness.issues.map((i) => i.code)).toEqual(["authorization", "preflight"]);
+    expect(state.documents.some((d) => d.document_type === "power_of_attorney")).toBe(false);
+    await expect(sub.approveAndSend(db, who("Lina"), draft.id)).rejects.toMatchObject({ code: "CASE_NOT_READY" });
+    await expect(updateCase(db, who("Maja"), id, await input(id))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(updateCase(db, who("Johan"), id, await input(id))).rejects.toMatchObject({ status: 404 });
+  });
+  it("byte av kommun ger ny mottagare, även när handlingarna är desamma", async () => {
+    const id = await readyCase();
+    await draftOf(id);
+    const boras = (await db.one<{ id: string }>("select id from municipalities where name = 'Borås'"))!;
+    await updateCase(db, who("Anna"), id, { ...await input(id), municipalityId: boras.id });
+    await review(id);
+    expect((await draftOf(id)).recipient_email).toBe("bygglov@boras.example");
+  });
+  it("ändrar inte uppgifterna i en inskickad ansökan", async () => {
+    const id = await submitted();
+    await updateCase(db, who("Anna"), id, { ...await input(id), propertyDesignation: "Annanby 9:9", title: "Nytt namn" });
+    expect(await caseOf(id)).toMatchObject({ property_designation: "Testby 1:23", title: "Nytt namn", status: "submitted" });
+  });
+  it("återkallar en inskickad ansökan och meddelar kommunen", async () => {
+    const id = await submitted();
+    await withdrawCase(db, who("Anna"), id, "Köparen ångrade sig");
+    expect(await status(id)).toBe("withdrawn");
+    expect(await count("email_messages where case_id = $1 and subject like 'Återkallelse%'", [id])).toBe(1);
+    await archiveCase(db, who("Anna"), id);
+    expect(await status(id)).toBe("archived");
+  });
+  it("avslutar ett ärende före inskick utan att kontakta kommunen, och signeringslänken slutar gälla", async () => {
+    const id = await newCase();
+    await auth.requestAuthorization(db, who("Anna"), id);
+    const token = (await auth.createDemoSigningLink(db, who("Anna"), id)).split("/").pop()!;
+    await withdrawCase(db, who("Anna"), id, "");
+    expect(await count("email_messages where case_id = $1 and audience = 'municipality'", [id])).toBe(0);
+    await expect(auth.answerSigningRequest(db, token, "sign")).rejects.toMatchObject({ code: "INVALID_LINK" });
+  });
+  it("en fullmakt som är äldre än tolv månader räknas inte och går att förnya", async () => {
+    const id = await readyCase();
+    await db.rows("update authorizations set expires_at = now() - interval '1 day' where case_id = $1", [id]);
+    expect((await syncCase(db, id)).readiness.issues.map((i) => i.code)).toEqual(["authorization"]);
+    await sign(id);
+    expect(await status(id)).toBe("ready_for_submission");
+    expect((await loadCaseState(db, id)).documents.filter((d) => d.document_type === "power_of_attorney")).toHaveLength(1);
+  });
+
+  it("granskaren kan själv ange vad ett otolkat mejl innebär", async () => {
+    const id = await submitted(), c = await caseOf(id);
+    const r = await send(c.case_number, "Hej,\n\nKan ni skicka oss uppgift om kontrollansvarig?");
+    expect(r).toMatchObject({ status: "pending_review", caseId: id });
+    const edits = { municipalCaseNumber: null, deadline: "2027-02-01" };
+    await expect(inbound.approveInterpretation(db, who("Lina"), r.emailId, edits)).rejects.toMatchObject({ code: "KIND_REQUIRED" });
+    await expect(inbound.approveInterpretation(db, who("Lina"), r.emailId, { ...edits, kind: "supplementation_request", items: [] })).rejects.toMatchObject({ code: "NO_ITEMS" });
+    await inbound.approveInterpretation(db, who("Lina"), r.emailId, { ...edits, kind: "supplementation_request", items: [{ title: "Ange kontrollansvarig", documentType: null }] });
+    expect(await caseOf(id)).toMatchObject({ status: "supplementation_required", municipal_deadline: "2027-02-01" });
+
+    // Svaret är text, inte en fil.
+    const task = (await db.one<{ id: string }>("select id from tasks where case_id = $1", [id]))!;
+    await updateTask(db, who("Erik"), task.id, { status: "completed", comment: "KA är Kim Exempel" });
+    expect(await count("case_events where case_id = $1 and description = 'KA är Kim Exempel'", [id])).toBe(1);
+    const draft = await draftOf(id);
+    await expect(sub.approveAndSend(db, who("Lina"), draft.id)).rejects.toThrow(/Skriv svaret/);
+    await sub.saveDraft(db, who("Lina"), draft.id, { subject: draft.subject, body: "Kontrollansvarig är Kim Exempel." });
+    expect(await sub.approveAndSend(db, who("Lina"), draft.id)).toMatchObject({ outcome: "sent" });
+  });
+  it("ny tidsfrist flyttar fram uppgifterna, och kommunen kan besluta fast kompletteringen saknas", async () => {
+    const id = await submitted(), c = await caseOf(id);
+    await send(c.case_number, `Er ansökan har fått diarienummer BYGG 2026-7001. Ni behöver komplettera med en marksektionsritning senast 2027-01-10. Om ni inte kompletterar kan ansökan komma att avslås.`);
+    expect(await caseOf(id)).toMatchObject({ status: "supplementation_required", municipal_deadline: "2027-01-10" });
+
+    const more = await send(c.case_number, "Vi beviljar anstånd med kompletteringen till 2027-02-10.");
+    expect(more.status).toBe("pending_review");
+    expect(more.parsed.events).not.toContain("decision_approved");
+    await inbound.approveInterpretation(db, who("Lina"), more.emailId, { municipalCaseNumber: null, deadline: "2027-02-10", kind: "deadline_extension" });
+    expect(await caseOf(id)).toMatchObject({ status: "supplementation_required", municipal_deadline: "2027-02-10" });
+    expect(await count("tasks where case_id = $1 and due_date = '2027-02-10'", [id])).toBe(1);
+
+    expect(await send(c.case_number, "Vi har tagit emot er komplettering.")).toMatchObject({ status: "processed", parsed: { events: ["acknowledgment"] } });
+    const no = await send(c.case_number, "Byggnadsnämnden beslutade 2026-12-01 följande. Ansökan har avslagits.");
+    expect(no.status).toBe("pending_review");
+    await inbound.approveInterpretation(db, who("Lina"), no.emailId, { municipalCaseNumber: null, deadline: null });
+    expect(await caseOf(id)).toMatchObject({ status: "rejected", decision_date: "2026-12-01", municipal_deadline: null });
+    expect(await count("tasks where case_id = $1 and status = 'open'", [id])).toBe(0);
+
+    // En faktura efter beslutet ska kunna sparas utan att ärendet öppnas igen.
+    const bill = await send(c.case_number, "Fakturan för ärendet bifogas. Avgiften är 12 000 kr.");
+    await inbound.approveInterpretation(db, who("Lina"), bill.emailId, { municipalCaseNumber: null, deadline: null });
+    expect(await status(id)).toBe("rejected");
+    expect(await count("notifications where case_id = $1 and title = 'Avgift från kommunen'", [id])).toBeGreaterThan(0);
+  });
+  it("tar emot en ny begäran medan en komplettering förbereds och går tillbaka till handläggning efter inskick", async () => {
+    const id = await submitted(), c = await caseOf(id), anna = who("Anna");
+    await send(c.case_number, "Er ansökan har fått diarienummer BYGG 2026-7002.");
+    await send(c.case_number, "Ansökan är nu komplett och har överlämnats till handläggare.");
+    expect(await status(id)).toBe("under_municipal_review");
+    const answer = async (type: DocumentType) => {
+      const task = (await db.one<{ id: string }>("select id from tasks where case_id = $1 and status = 'open'", [id]))!;
+      await uploadDocument(db, anna, { caseId: id, filename: `${type}.pdf`, type, bytes: await file(type), taskId: task.id });
+      const run = await reviewAfterTasks(db, anna, id);
+      expect(run).not.toBeNull();
+      await processPreflight(db, run!, 0);
+    };
+    await send(c.case_number, "Ni behöver komplettera med en marksektionsritning senast 2027-01-10.");
+    await answer("land_section");
+    expect(await status(id)).toBe("ready_for_submission");
+    const old = await draftOf(id);
+    expect(await send(c.case_number, "Ni behöver även komplettera med en kontrollplan senast 2027-01-20.")).toMatchObject({ status: "processed" });
+    expect(await status(id)).toBe("supplementation_required");
+    await expect(sub.approveAndSend(db, who("Lina"), old.id)).rejects.toMatchObject({ code: "CASE_NOT_READY" });
+    await answer("control_plan");
+    const draft = await draftOf(id);
+    expect((await sub.getAttachments(db, c.case_number, draft.id)).filter((a) => a.included).map((a) => a.document_type)).toEqual(["land_section", "control_plan"]);
+    await sub.approveAndSend(db, who("Lina"), draft.id);
+    expect(await status(id)).toBe("under_municipal_review");
   });
 });

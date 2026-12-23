@@ -78,7 +78,7 @@ test("från nytt ärende till beviljat bygglov", async ({ page, browser }) => {
     await customer.goto(link);
     await expect(customer.getByText("Detta är en simulering.")).toBeVisible();
     await customer.getByRole("button", { name: "Simulera signering med BankID" }).click();
-    await expect(customer.getByText("Tack, fullmakten är signerad")).toBeVisible();
+    await expect(customer.getByRole("heading", { name: "Tack, fullmakten är signerad" })).toBeVisible();
     await customer.goto(link);
     await expect(customer.getByRole("button", { name: /BankID/ })).toHaveCount(0);
     await customer.context().close();
@@ -151,9 +151,8 @@ test("från nytt ärende till beviljat bygglov", async ({ page, browser }) => {
     await page.goto(`${caseUrl}?flik=handlingar`);
     await page.getByRole("button", { name: "Använd exempel" }).click();
     await expect(page.getByRole("button", { name: "Visa Marksektionsritning" })).toBeVisible();
-    await page.goto(`${caseUrl}?flik=granskning`);
-    await page.getByRole("button", { name: "Granska igen" }).click();
-    await expect(seen("Komplettering granskas", { exact: true })).toBeVisible({ timeout: 30_000 });
+    // Den nya handlingen granskas utan att någon behöver starta granskningen.
+    await status("Redo att skickas");
     await login(page, LINA);
     await page.goto(caseUrl.replace("/cases/", "/admin/reviews/"));
     await expect(page.getByRole("heading", { name: /^Komplettering, utkast/ })).toBeVisible({ timeout: 30_000 });

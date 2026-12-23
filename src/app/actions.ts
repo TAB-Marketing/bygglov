@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getDb, resetDemo } from "@/db/client";
 import { drawing } from "@/demo/drawings";
+import { MANUAL_KINDS } from "@/domain/email-parser";
 import { DOCUMENT_LABEL } from "@/domain/labels";
 import { DOCUMENT_TYPES, type DocumentType } from "@/domain/types";
 import { assertDemoMode } from "@/lib/config";
@@ -64,13 +65,22 @@ export async function uploadExample(input: { caseId: string; type: DocumentType;
     const pdf = await drawing({ type, property: c.property_designation, project: c.title, seed: c.case_number.charCodeAt(c.case_number.length - 1), variant: flawed ? "no_north_arrow" : "ok" });
     const filename = `${DOCUMENT_LABEL[type].toLowerCase().replace(/ /g, "_")}${flawed ? "_utan_norrpil" : ""}.pdf`;
     await documents.uploadDocument(db, user, { caseId: c.id, type, filename, bytes: pdf.bytes, replaces: input.replaces, taskId: input.taskId });
+    if (input.taskId) await reviewIfDone(db, user, c.id);
     return null;
   });
 }
 
 // Ärenden och handlingar
 
+async function reviewIfDone(db: Db, user: User, caseId: string) {
+  const runId = await preflight.reviewAfterTasks(db, user, caseId);
+  if (runId) after(() => preflight.processPreflight(db, runId));
+}
+
 export const createCase = async (input: cases.NewCaseInput) => withUser((db, user) => cases.createCase(db, user, input));
+export const updateCase = async (caseId: string, input: cases.NewCaseInput) => withUser((db, user) => cases.updateCase(db, user, uuid.parse(caseId), input));
+export const withdrawCase = async (caseId: string, reason: string) => withUser(async (db, user) => { await cases.withdrawCase(db, user, uuid.parse(caseId), z.string().max(500).parse(reason)); return null; });
+export const archiveCase = async (caseId: string) => withUser(async (db, user) => { await cases.archiveCase(db, user, uuid.parse(caseId)); return null; });
 export const changeDocumentType = async (id: string, type: DocumentType) => withUser((db, user) => documents.changeDocumentType(db, user, uuid.parse(id), documentType.parse(type)));
 export const deleteDocument = async (id: string) => withUser((db, user) => documents.deleteDocument(db, user, uuid.parse(id)));
 
@@ -92,9 +102,13 @@ export const answerSigning = async (token: string, answer: "sign" | "decline") =
 
 // Uppgifter och notiser
 
-const taskChange = z.object({ status: z.enum(["open", "in_progress", "completed"]).optional(), assignedTo: uuid.nullable().optional() });
+const taskChange = z.object({ status: z.enum(["open", "in_progress", "completed"]).optional(), assignedTo: uuid.nullable().optional(), comment: z.string().max(1000).optional() });
 export const updateTask = async (taskId: string, change: z.input<typeof taskChange>) =>
-  withUser(async (db, user) => { await supplementations.updateTask(db, user, uuid.parse(taskId), taskChange.parse(change)); return null; });
+  withUser(async (db, user) => {
+    const caseId = await supplementations.updateTask(db, user, uuid.parse(taskId), taskChange.parse(change));
+    if (change.status === "completed") await reviewIfDone(db, user, caseId);
+    return null;
+  });
 export const markNotificationsRead = async (id?: string) => withUser(async (db, user) => {
   await db.rows("update notifications set read_at = now() where user_id = $1 and read_at is null and ($2::uuid is null or id = $2::uuid)", [user.id, id ? uuid.parse(id) : null]);
   return null;
@@ -144,7 +158,11 @@ export async function simulateInbound(input: z.input<typeof mail>): Promise<Acti
     return { ...result, caseLabel: c?.label ?? null, statusAfter: c?.status ?? null, tasks: tasks.map((t) => t.title) };
   });
 }
-export const approveInterpretation = async (emailId: string, edits: { municipalCaseNumber: string | null; deadline: string | null }) =>
-  withUser((db, user) => inbound.approveInterpretation(db, user, uuid.parse(emailId), z.object({ municipalCaseNumber: z.string().max(40).nullable(), deadline: day }).parse(edits)));
+const interpretation = z.object({
+  municipalCaseNumber: z.string().max(40).nullable(), deadline: day, kind: z.enum(MANUAL_KINDS).optional(), decisionDate: day.optional(),
+  items: z.array(z.object({ title: z.string().trim().min(1).max(200), documentType: documentType.nullable() })).max(20).optional(),
+});
+export const approveInterpretation = async (emailId: string, edits: z.input<typeof interpretation>) =>
+  withUser((db, user) => inbound.approveInterpretation(db, user, uuid.parse(emailId), interpretation.parse(edits)));
 export const linkEmail = async (emailId: string, caseId: string) => withUser(async (db, user) => { await inbound.linkEmail(db, user, uuid.parse(emailId), uuid.parse(caseId)); return null; });
 export const dismissEmail = async (emailId: string) => withUser(async (db, user) => { await inbound.dismissEmail(db, user, uuid.parse(emailId)); return null; });

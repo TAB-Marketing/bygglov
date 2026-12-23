@@ -21,7 +21,7 @@ export const formatTime = (date: Date) => time.format(date);
 export const formatDate = (date: Date | string) => dayMonth.format(typeof date === "string" ? new Date(`${date}T12:00:00Z`) : date);
 export const formatDateTime = (date: Date) => `${formatDate(date)} ${formatTime(date)}`;
 export const formatLongDate = (day: string) => format(new Date(`${day}T12:00:00Z`), "d MMMM yyyy", { locale: sv });
-export const ago = (date: Date) => formatDistanceToNowStrict(date, { locale: sv, addSuffix: true });
+export const ago = (date: Date) => Date.now() - date.getTime() < 60_000 ? "nyss" : formatDistanceToNowStrict(date, { locale: sv, addSuffix: true });
 
 export function formatDay(day: string): string {
   if (day === today()) return "I dag";

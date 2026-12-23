@@ -9,24 +9,24 @@ import { button } from "@/components/ui/primitives";
 import { useAction } from "@/components/use-action";
 import { PROJECT_TYPES, type ProjectType } from "@/domain/labels";
 
-type Field = "propertyDesignation" | "propertyAddress" | "postalCode" | "city" | "municipalityId" | "title" | "projectType" | "houseModel" | "description" | "externalReference" | "assignedTo" | "firstName" | "lastName" | "email" | "phone";
-type Values = Record<Field, string>;
+export type Field = "propertyDesignation" | "propertyAddress" | "postalCode" | "city" | "municipalityId" | "title" | "projectType" | "houseModel" | "description" | "externalReference" | "assignedTo" | "firstName" | "lastName" | "email" | "phone";
+export type Values = Record<Field, string>;
 const STEPS: { title: string; fields: Field[] }[] = [
   { title: "Fastighet", fields: ["propertyDesignation", "propertyAddress", "postalCode", "city", "municipalityId"] },
   { title: "Projekt", fields: ["title", "projectType", "houseModel", "description", "externalReference", "assignedTo"] },
   { title: "Slutkund", fields: ["firstName", "lastName", "email", "phone"] },
   { title: "Sammanfattning", fields: [] },
 ];
-const LABEL: Record<Field, string> = {
+export const LABEL: Record<Field, string> = {
   propertyDesignation: "Fastighetsbeteckning", propertyAddress: "Gatuadress", postalCode: "Postnummer", city: "Ort", municipalityId: "Kommun", title: "Projektnamn", projectType: "Typ av åtgärd",
   houseModel: "Husmodell", description: "Beskrivning", externalReference: "Ert projektnummer", assignedTo: "Ansvarig projektledare", firstName: "Förnamn", lastName: "Efternamn", email: "E-postadress", phone: "Telefonnummer",
 };
 const DRAFT_KEY = "byggflode-nytt-arende";
 
-function validate(field: Field, v: string): string | null {
+export function validate(field: Field, v: string): string | null {
   const value = v.trim();
   switch (field) {
-    case "propertyDesignation": return !value ? "Ange fastighetsbeteckningen." : /^\p{L}.*\s\S*\d+:\d+$/u.test(value) ? null : "Skriv beteckningen med trakt och nummer, till exempel Hovås 12:34.";
+    case "propertyDesignation": return !value ? "Ange fastighetsbeteckningen." : /^\p{L}.*\s(?:\S*\d+|S|GA):\d+$/u.test(value) ? null : "Skriv beteckningen med trakt och nummer, till exempel Hovås 12:34.";
     case "postalCode": return !value || /^\d{3} ?\d{2}$/.test(value) ? null : "Skriv postnumret med fem siffror.";
     case "municipalityId": return value ? null : "Välj kommun.";
     case "title": return value.length >= 2 ? null : "Ange ett projektnamn.";

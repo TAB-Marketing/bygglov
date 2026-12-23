@@ -87,7 +87,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
             {draft.channel !== "email" && <p className="rounded-xl bg-info-soft px-4 py-3 text-info">{info.municipality} tar emot ansökan via e-tjänst. {info.instructions}</p>}
             <h2 className="font-semibold">{draft.submission_type === "supplementation" ? "Komplettering" : "Ansökan"}, utkast {draft.version}</h2>
             <DraftEditor key={draft.id} caseId={caseId} draftId={draft.id} subject={draft.subject} body={draft.body_text} recipient={draft.recipient_email ?? `${info.municipality}s e-tjänst`} totalSize={formatSize(size)} attachments={attachments.map((a) => ({ id: a.document_id, included: a.included, label: DOCUMENT_LABEL[a.document_type], filename: a.filename, original: a.original_filename, size: formatSize(a.file_size_bytes) }))} />
-          </div> : <Empty title={preparing ? "Utkastet skapas när underlaget är komplett" : "Ansökan är skickad"}>{preparing ? <ul className="mt-2 list-inside list-disc text-left">{blockers.map((b) => <li key={b}>{b}</li>)}</ul> : "Det skickade mejlet finns i ärendets historik och i kundens inkorg."}</Empty>)}
+          </div> : <Empty title={preparing ? "Utkastet skapas när underlaget är komplett" : c.status === "withdrawn" ? "Ansökan är återkallad" : "Ansökan är skickad"}>{preparing ? <ul className="mt-2 list-inside list-disc text-left">{blockers.map((b) => <li key={b}>{b}</li>)}</ul> : "Det skickade mejlet finns i ärendets historik och i kundens inkorg."}</Empty>)}
           {tab === "historik" && <Timeline events={await listEvents(db, { caseId, internal: true })} internal />}
         </section>
       </div>

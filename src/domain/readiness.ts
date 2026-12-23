@@ -90,11 +90,12 @@ export function getNextRecommendedAction(status: CaseStatus, readiness: Readines
   const [first] = readiness.issues;
   if (!first) return waiting("Underlaget är komplett", "Byggflöde går igenom ärendet.", "internal");
   const n = readiness.issues.length;
+  const what = status.startsWith("supplementation") ? "kompletteringen" : "ansökan";
   const tab = first.code === "missing_document" || first.code === "open_task" ? "handlingar"
     : first.code === "authorization" ? "fullmakt"
     : first.code === "no_rule_set" ? null : "granskning";
   return {
-    title: n === 1 ? "En sak återstår innan ansökan kan skickas" : `${n} saker återstår innan ansökan kan skickas`,
+    title: `${n === 1 ? "En sak återstår" : `${n} saker återstår`} innan ${what} kan skickas`,
     description: first.title,
     tab,
     waitingOn: "customer",

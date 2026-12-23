@@ -54,7 +54,7 @@ export const AUTHORIZATION: Record<AuthorizationStatus, { label: string; tone: T
   pending: { label: "Väntar på signering", tone: "warning" },
   signed: { label: "Signerad", tone: "success" },
   declined: { label: "Avböjd", tone: "danger" },
-  expired: { label: "Länken har gått ut", tone: "danger" },
+  expired: { label: "Utgången", tone: "danger" },
   revoked: { label: "Återkallad", tone: "neutral" },
 };
 
@@ -104,5 +104,7 @@ export const EMAIL_CLASS: Record<string, { label: string; tone: Tone }> = {
   decision_approved: { label: "Beslut: beviljat", tone: "success" },
   decision_rejected: { label: "Beslut: avslag", tone: "danger" },
   fee_notice: { label: "Avgift", tone: "neutral" },
+  deadline_extension: { label: "Ny tidsfrist", tone: "info" },
+  information: { label: "Information", tone: "neutral" },
   unknown: { label: "Oklart innehåll", tone: "neutral" },
 };

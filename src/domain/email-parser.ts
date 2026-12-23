@@ -11,14 +11,22 @@ export type MunicipalEvent =
   | "acknowledgment" | "registration" | "supplementation_request" | "processing_started"
   | "decision_approved" | "decision_rejected" | "fee_notice";
 
+/** Det en granskare kan ange när tolkningen är fel eller saknas. */
+export const MANUAL_KINDS = [
+  "supplementation_request", "deadline_extension", "registration", "processing_started", "acknowledgment", "decision_approved", "decision_rejected", "fee_notice", "information",
+] as const;
+export type ManualKind = (typeof MANUAL_KINDS)[number];
+
 export type ParsedEmail = {
   caseReference: string | null;
   municipalCaseNumber: string | null;
   propertyDesignation: string | null;
-  classification: MunicipalEvent | "unknown";
+  classification: MunicipalEvent | ManualKind | "unknown";
   events: MunicipalEvent[];
   deadline: string | null;
   deadlineAmbiguous: boolean;
+  /** Beslutets datum när det står i mejlet. */
+  decisionDate?: string | null;
   requiredActions: { title: string; description: string; documentType: DocumentType | null }[];
   mentionsStartNotice: boolean;
   summary: string;
@@ -67,6 +75,11 @@ const documentTypeIn = (text: string) => DOCUMENT_WORDS.find(([p]) => p.test(nor
 /** \b i JavaScript räknar inte å, ä och ö som bokstäver, så ordgränser måste skrivas ut. */
 const words = (alternatives: string) => new RegExp(`(?<!\\p{L})(?:${alternatives})(?!\\p{L})`, "iu");
 
+/** "Kan komma att avslås" är en upplysning i en begäran, inte ett beslut. */
+const CONDITIONAL = words("kan(?!\\s+meddela)(?:\\s+\\p{L}+){0,4}\\s+(?:avslå|avslås)|riskerar|om ni inte|om kompletteringen inte|annars");
+/** "Vi beviljar anstånd" gäller tidsfristen, inte bygglovet. */
+const NOT_A_PERMIT = words("anstånd|förlängd tid|längre tid|kan bevilja|kan beviljas|innan bygglov|när bygglov");
+
 const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -85,8 +98,8 @@ export function parseMunicipalEmail(input: { subject: string; body: string }): P
   const text = `${input.subject}\n${input.body}`;
   const sentences = sentencesOf(input.body);
   const evidence: ParsedEmail["evidence"] = [];
-  const find = (field: string, pattern: RegExp): boolean => {
-    const quote = sentences.find((s) => pattern.test(s));
+  const find = (field: string, pattern: RegExp, except?: RegExp): boolean => {
+    const quote = sentences.find((s) => pattern.test(s) && !except?.test(s));
     if (quote) evidence.push({ field, quote });
     return Boolean(quote);
   };
@@ -100,19 +113,22 @@ export function parseMunicipalEmail(input: { subject: string; body: string }): P
 
   const events: MunicipalEvent[] = [];
   // Avslag först, och aldrig båda: "avslå" och "bevilja" i samma mejl ska till en människa.
-  const rejected = find("decision", words("avslå|avslår|avslagit|avslag på|avslås"));
-  const approved = find("decision", words("beslutat att bevilja|beviljar|beviljas|har beviljats|bygglov beviljat"))
+  const rejected = find("decision", words("avslå|avslår|avslagit|avslagits|avslag på|avslås|beslutat att avvisa|har avvisat|har avvisats"), CONDITIONAL);
+  const approved = find("decision", words("beslutat att bevilja|beviljar|beviljas|har beviljats|bygglov beviljat"), NOT_A_PERMIT)
     && !words("(?:inte|ej)\\s+(?:bevilja|beviljas|beviljats)").test(input.body);
   if (approved && !rejected) events.push("decision_approved");
   if (rejected && !approved) events.push("decision_rejected");
 
-  const requests = find("supplementation", words("komplettera|kompletteras|kompletteringar|komplettering|behöver|saknas"))
+  const requests = find("supplementation", words("komplettera|kompletteras|kompletteringar|komplettering|behöver|saknas"), words("tagit emot|mottagit"))
     && !words("är nu komplett|ansökan är komplett|inga kompletteringar|behöver inte|behöver ej").test(input.body);
   if (requests && !approved && !rejected) events.push("supplementation_request");
   if (find("processing", words("är nu komplett|överlämnats till|handläggare har utsetts|handläggning(?:en)? har påbörjats"))) events.push("processing_started");
   if (municipalCaseNumber && find("registration", words("registrerats|har fått diarienummer|fått diarienummer|diarieförts"))) events.push("registration");
   if (find("acknowledgment", words("har tagit emot|bekräftar att vi|mottagit er"))) events.push("acknowledgment");
-  if (find("fee", words("avgift|faktura"))) events.push("fee_notice");
+  if (find("fee", words("avgift(?:en|er)?|faktura(?:n)?"))) events.push("fee_notice");
+
+  const decided = approved || rejected ? sentences.filter((s) => /beslut/i.test(s)).flatMap((s) => extractDates(s).dates.map((d) => d.iso)) : [];
+  const decisionDate = new Set(decided).size === 1 ? decided[0]! : null;
 
   const requiredActions: ParsedEmail["requiredActions"] = [];
   let deadline: string | null = null;
@@ -145,11 +161,11 @@ export function parseMunicipalEmail(input: { subject: string; body: string }): P
   }
 
   const mentionsStartNotice = find("startNotice", /startbesked/i);
-  const propertyDesignation = text.match(/\b(\p{Lu}\p{Ll}+(?:[- ]\p{Lu}?\p{Ll}+){0,3} (?:S:)?\d+:\d+)\b/u)?.[1]?.replace(/^(Avseende|Fastigheten|Ansökan) /, "") ?? null;
+  const propertyDesignation = text.match(/\b(\p{Lu}\p{Ll}+(?:[- ]\p{Lu}?\p{Ll}+){0,3} (?:\d+|S|GA):\d+)\b/u)?.[1]?.replace(/^(Avseende|Fastigheten|Ansökan) /, "") ?? null;
   const classification = events[0] ?? "unknown";
 
   return {
-    caseReference, municipalCaseNumber, propertyDesignation, classification, events, deadline, deadlineAmbiguous,
+    caseReference, municipalCaseNumber, propertyDesignation, classification, events, deadline, deadlineAmbiguous, decisionDate,
     requiredActions, mentionsStartNotice, summary: summarize(events, requiredActions.length, municipalCaseNumber), evidence,
   };
 }

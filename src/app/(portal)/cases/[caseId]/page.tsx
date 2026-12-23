@@ -7,6 +7,7 @@ import { AuthorizationActions, PreflightButton } from "@/components/case/actions
 import { DocumentsPanel, type DocView } from "@/components/case/documents-panel";
 import { ProcessBar } from "@/components/case/process";
 import { ReviewResults, RunProgress } from "@/components/case/review-results";
+import { ArchiveButton, WithdrawButton } from "@/components/case/close-case";
 import { Timeline } from "@/components/case/timeline";
 import { ViewDialog } from "@/components/case/view-dialog";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
@@ -16,7 +17,7 @@ import { Badge, button, Card, Empty, Facts } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { AUTHORIZATION, CHANNEL, DOCUMENT_LABEL, projectTypeLabel } from "@/domain/labels";
 import { getNextRecommendedAction, getProcessSteps, isBlocking } from "@/domain/readiness";
-import { canEditDocuments, CLOSED } from "@/domain/state-machine";
+import { canEditDocuments, canTransition, CLOSED, isWithMunicipality } from "@/domain/state-machine";
 import type { SubmissionMethod } from "@/domain/types";
 import { config } from "@/lib/config";
 import { ago, formatDate, formatDateTime, formatSize } from "@/lib/dates";
@@ -67,13 +68,13 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
     <>
       <PageHeader title={c.property_designation} subtitle={`${c.title} · ${c.case_number} · ${info.municipality}`} back={{ href: "/cases", label: "Bygglovsärenden" }} />
       <section className="card p-5">
-        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 not-last:mb-5">
           <StatusBadge status={c.status} />
           {c.municipal_case_number && <span className="text-sm">Diarienummer <span className="font-semibold">{c.municipal_case_number}</span></span>}
           <Deadline day={deadline} />
           <span className="text-sm text-muted sm:ml-auto">Uppdaterat {ago(c.last_activity_at)}</span>
         </div>
-        <ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null)} />
+        {c.status !== "withdrawn" && c.status !== "archived" && <ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null)} />}
       </section>
       <nav aria-label="Ärendets delar" className="flex gap-1 overflow-x-auto px-1 pb-1">
         {Object.entries(TABS).map(([key, label]) => (
@@ -104,17 +105,19 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
                 {readiness.requiredDocuments.map((d) => <li key={d.type} className="flex items-center justify-between gap-2 border-b border-line py-2.5"><span>{DOCUMENT_LABEL[d.type]}</span>{d.present ? <Badge tone="success">Uppladdad</Badge> : <Badge tone="warning">Saknas</Badge>}</li>)}
               </ul>
             </Card>
-            {preflight?.status === "completed" && (
+            {(preflight?.status === "completed" || preflight?.status === "stale") && (
               <Card title="Granskning" action={<Link href={href("granskning")} className={button("ghost", "sm")}>Visa resultatet</Link>}>
-                {!preflight.isCurrent ? <p>Handlingarna har ändrats sedan senaste granskningen.</p> : blocking.length > 0 ? <ul className="list-disc space-y-1 pl-5">{blocking.map((b) => <li key={b.id}>{b.explanation}</li>)}</ul> : <p>{preflight.summary}</p>}
+                {!preflight.isCurrent ? <p>Underlaget har ändrats sedan senaste granskningen.</p> : blocking.length > 0 ? <ul className="list-disc space-y-1 pl-5">{blocking.map((b) => <li key={b.id}>{b.explanation}</li>)}</ul> : <p>{preflight.summary}</p>}
               </Card>
             )}
             {emails[0] && <Card title="Senaste mejlet" action={<Link href={href("kommunikation")} className={button("ghost", "sm")}>Visa alla</Link>}><MailList emails={emails.slice(0, 1)} href={(id) => href("kommunikation", `&mejl=${id}`)} /></Card>}
           </div>
           <div className="space-y-4">
-            <Card title="Projekt"><Facts items={[["Åtgärd", projectTypeLabel(c.project_type)], ["Husmodell", c.house_model], ["Adress", [c.property_address, c.city].filter(Boolean).join(", ")], ["Ert projektnummer", c.external_reference], ["Ansvarig", info.assignee], ["Beskrivning", c.description]]} /></Card>
+            <Card title="Projekt" action={canEdit && !["submitting", "withdrawn", "archived"].includes(c.status) && <Link href={`${base}/edit`} className={button("ghost", "sm")}>Ändra uppgifter</Link>}><Facts items={[["Åtgärd", projectTypeLabel(c.project_type)], ["Husmodell", c.house_model], ["Adress", [c.property_address, c.city].filter(Boolean).join(", ")], ["Ert projektnummer", c.external_reference], ["Ansvarig", info.assignee], ["Beskrivning", c.description]]} /></Card>
             <Card title="Slutkund"><Facts items={[["Namn", info.customer], ["E-post", info.customer_email], ["Telefon", info.customer_phone], ["Fullmakt", authorization ? <Badge tone={AUTHORIZATION[authorization.status].tone}>{AUTHORIZATION[authorization.status].label}</Badge> : "Inte skickad"]]} /></Card>
             <Card title="Kommun"><Facts items={[["Kommun", info.municipality], ["Tar emot ansökan via", CHANNEL[info.method]], ["E-post (exempeladress)", info.municipality_email], ["Inskickat", c.submitted_at && formatDate(c.submitted_at)], ["Registrerat", c.registered_at && formatDate(c.registered_at)], ["Beslutsdatum", c.decision_date && formatDate(c.decision_date)]]} /></Card>
+            {canEdit && canTransition(c.status, "withdrawn", "customer") && <div className="px-5"><WithdrawButton caseId={caseId} submitted={isWithMunicipality(c)} byEmail={info.method === "email"} municipality={info.municipality} /></div>}
+            {canEdit && canTransition(c.status, "archived", "customer") && <div className="px-5"><ArchiveButton caseId={caseId} /></div>}
           </div>
         </div>
       )}

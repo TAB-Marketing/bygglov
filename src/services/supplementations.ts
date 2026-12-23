@@ -41,9 +41,9 @@ export async function requestFromCustomer(db: Db, user: User, caseId: string, in
   });
 }
 
-export async function updateTask(db: Db, user: User, taskId: string, change: { status?: "open" | "in_progress" | "completed"; assignedTo?: string | null }): Promise<void> {
+export async function updateTask(db: Db, user: User, taskId: string, change: { status?: "open" | "in_progress" | "completed"; assignedTo?: string | null; comment?: string }): Promise<string> {
   assertCanEdit(user);
-  await db.tx(async (q) => {
+  return db.tx(async (q) => {
     const task = await q.one<{ id: string; organization_id: string; case_id: string; title: string; audience: string; status: string }>("select * from tasks where id = $1", [taskId]);
     if (!task || (task.audience === "internal" && !user.isInternal)) throw notFound("Uppgiften");
     assertSameOrganization(user, task.organization_id, "Uppgiften");
@@ -51,7 +51,7 @@ export async function updateTask(db: Db, user: User, taskId: string, change: { s
     if (change.status && change.status !== task.status) {
       const done = change.status === "completed";
       await q.rows("update tasks set status = $2, completed_at = case when $3 then now() end, completed_by = case when $3 then $4::uuid end where id = $1", [taskId, change.status, done, user.id]);
-      if (done) await addEvent(q, c, actorOf(user), { type: "task", title: `Uppgift klar: ${task.title}`, visibility: task.audience === "internal" ? "internal" : "customer" });
+      if (done) await addEvent(q, c, actorOf(user), { type: "task", title: `Uppgift klar: ${task.title}`, description: change.comment?.trim() || null, visibility: task.audience === "internal" ? "internal" : "customer" });
       await syncCase(q, c.id);
     }
     if (change.assignedTo !== undefined) {
@@ -59,5 +59,6 @@ export async function updateTask(db: Db, user: User, taskId: string, change: { s
       if (!member) throw new AppError("INVALID_ASSIGNEE", "Personen tillhör inte företaget.", 422);
       await q.rows("update tasks set assigned_to = $2 where id = $1", [taskId, change.assignedTo]);
     }
+    return c.id;
   });
 }

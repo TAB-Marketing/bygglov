@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db, Q } from "@/db/client";
-import { buildCoverLetter, replaceAttachmentList } from "@/domain/cover-letter";
+import { ANSWER_PLACEHOLDER, buildCoverLetter, replaceAttachmentList } from "@/domain/cover-letter";
 import { ATTACHMENT_ORDER, attachmentFilename } from "@/domain/documents";
 import type { DocumentType, SubmissionMethod } from "@/domain/types";
 import { config } from "@/lib/config";
@@ -110,7 +110,8 @@ export async function getSubmissionBlockers(q: Q, state: CaseState, draft: Draft
   if (draft.input_fingerprint !== draftFingerprint(state)) return ["Handlingarna har ändrats sedan utkastet skapades"];
   const m = await municipalityOf(q, state.case);
   const attachments = (await getAttachments(q, state.case.case_number, draft.id)).filter((a) => a.included);
-  if (attachments.length === 0) blockers.push("Minst en bilaga måste vara med");
+  if (attachments.length === 0 && draft.submission_type === "initial") blockers.push("Minst en bilaga måste vara med");
+  if (draft.body_text.includes(ANSWER_PLACEHOLDER)) blockers.push("Skriv svaret till kommunen i meddelandet");
   if (draft.submission_type === "initial") {
     const types = attachments.map((a) => a.document_type);
     if (state.readiness.requiredDocuments.some((d) => !types.includes(d.type)) || !types.includes("power_of_attorney")) {
@@ -163,6 +164,8 @@ async function complete(q: Q, submissionId: string, outcome: { status: "sent" | 
     await recordOutbound(q, { caseId: c.id, organizationId: c.organization_id, submissionId, audience: "municipality", to: s.recipient_email, subject: s.subject_snapshot, body: s.body_snapshot, messageId: outcome.messageId });
   }
   const supplement = s.submission_type === "supplementation";
+  // Läses innan den nya övergången skrivs, så att ärendet kan gå tillbaka till det skede kommunen redan var i.
+  const handled = await q.one("select 1 from case_events where case_id = $1 and new_status = 'under_municipal_review' limit 1", [c.id]);
   await transitionCase(q, c, "submitted", SYSTEM, {
     title: supplement ? "Kompletteringen skickades till kommunen" : "Ansökan skickades till kommunen",
     description: outcome.status === "sent" ? `Simulerat utskick till ${s.recipient_email}` : `Inskickat manuellt${outcome.receipt ? `, kvittens ${outcome.receipt}` : ""}`,
@@ -170,7 +173,9 @@ async function complete(q: Q, submissionId: string, outcome: { status: "sent" | 
   await q.rows("update cases set submitted_at = coalesce(submitted_at, now()), municipal_deadline = null where id = $1", [c.id]);
   await q.rows("update supplementation_requests set status = 'resolved', resolved_at = now() where case_id = $1 and status <> 'resolved'", [c.id]);
   await notifyCustomerTeam(q, c, { title: supplement ? "Kompletteringen är skickad" : "Ansökan är skickad", message: `${c.property_designation} är skickad till kommunen.`, url: `/cases/${c.id}` });
-  if (c.municipal_case_number) {
+  if (supplement && handled) {
+    await transitionCase(q, { ...c, status: "submitted" }, "under_municipal_review", SYSTEM, { title: "Kommunen fortsätter handläggningen" });
+  } else if (c.municipal_case_number) {
     await transitionCase(q, { ...c, status: "submitted" }, "registered", SYSTEM, { title: "Kompletteringen hör till ett registrerat ärende", description: `Diarienummer ${c.municipal_case_number}` });
   }
 }

@@ -7,7 +7,8 @@ import { MailList, MailView } from "@/components/mail";
 import { Empty } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { MATCH_LABEL, type MatchMethod } from "@/domain/email-matching";
-import { AT_MUNICIPALITY } from "@/domain/state-machine";
+import { isWithMunicipality } from "@/domain/state-machine";
+import { toDay, today } from "@/lib/dates";
 import { listEmails, type EmailItem } from "@/services/queries";
 
 export const metadata: Metadata = { title: "Kommunmejl" };
@@ -26,9 +27,9 @@ export default async function AdminInbox({ searchParams }: PageProps<"/admin/inb
   const emails = all.filter(FOLDERS[folder]!.test);
   const active = emails.find((e) => e.id === mejl) ?? emails[0];
   const open = active && FOLDERS.hantera!.test(active);
-  const cases = open && !active.case_id ? await db.rows<{ id: string; label: string }>("select c.id, c.property_designation || ' · ' || c.case_number || ' · ' || m.name as label from cases c join municipalities m on m.id = c.municipality_id where c.status in ('submitted','registered','under_municipal_review','supplementation_required') order by c.property_designation") : [];
+  const cases = open && !active.case_id ? await db.rows<{ id: string; label: string }>("select c.id, c.property_designation || ' · ' || c.case_number || ' · ' || m.name as label from cases c join municipalities m on m.id = c.municipality_id where c.submitted_at is not null and c.status not in ('submitting','archived') order by c.property_designation") : [];
   const property = active?.result?.propertyDesignation;
-  const decision = active?.result?.events.includes("decision_approved") ? "approved" : active?.result?.events.includes("decision_rejected") ? "rejected" : null;
+  const kind = active?.result?.classification;
   return (
     <>
       <PageHeader title="Kommunmejl" subtitle="Säkra mejl hanteras automatiskt. Beslut och oklara mejl väntar här på dig." />
@@ -44,8 +45,8 @@ export default async function AdminInbox({ searchParams }: PageProps<"/admin/inb
                   <section className="mt-4 rounded-2xl border-2 border-lime-deep p-4">
                     <h3 className="mb-1 font-semibold">Behöver ditt beslut</h3>
                     <ul className="mb-4 list-disc pl-5">{(active.review_reasons ?? []).map((r) => <li key={r}>{r}</li>)}</ul>
-                    <InboxActions key={`${active.id}:${active.case_id}`} emailId={active.id} hasCase={Boolean(active.case_id)} decision={decision} number={active.result?.municipalCaseNumber ?? active.municipal_case_number} deadline={active.result?.deadline ?? null}
-                      cases={cases} suggested={property ? cases.find((c) => property.toLowerCase().endsWith(c.label.split(" · ")[0]!.toLowerCase()))?.id ?? "" : ""} canApply={active.case_status !== null && AT_MUNICIPALITY.includes(active.case_status)} />
+                    <InboxActions key={`${active.id}:${active.case_id}`} emailId={active.id} hasCase={Boolean(active.case_id)} kind={kind && kind !== "unknown" ? kind : null} items={(active.result?.requiredActions ?? []).map((a) => ({ title: a.title, type: a.documentType }))} decisionDate={active.result?.decisionDate ?? toDay(active.created_at)} maxDate={today()} number={active.result?.municipalCaseNumber ?? active.municipal_case_number} deadline={active.result?.deadline ?? null}
+                      cases={cases} suggested={property ? cases.find((c) => property.toLowerCase().endsWith(c.label.split(" · ")[0]!.toLowerCase()))?.id ?? "" : ""} canApply={active.case_status !== null && isWithMunicipality({ status: active.case_status, submitted_at: active.case_submitted_at })} />
                   </section>
                 )}
               </MailView>

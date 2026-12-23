@@ -3,6 +3,12 @@ import type { CaseStatus } from "./types";
 type Actor = "customer" | "internal" | "system";
 
 /**
+ * Kommunen kan begära mer eller besluta även medan en komplettering förbereds, till exempel när en frist har gått ut.
+ * Statusarna används också före första inskicket. Då stoppas mejlet av isWithMunicipality.
+ */
+const DURING_SUPPLEMENTATION: Partial<Record<CaseStatus, Actor[]>> = { supplementation_required: ["system"], approved: ["internal"], rejected: ["internal"] };
+
+/**
  * Enda stället där statusövergångar definieras.
  * system = följd av en händelse (granskning klar, fullmakt signerad), inte ett eget beslut.
  */
@@ -10,10 +16,10 @@ const TRANSITIONS: Partial<Record<CaseStatus, Partial<Record<CaseStatus, Actor[]
   draft: { documents_received: ["system"], reviewing: ["system"], withdrawn: ["customer", "internal"] },
   documents_received: { reviewing: ["system"], customer_action_required: ["internal"], withdrawn: ["customer", "internal"] },
   reviewing: { ready_for_submission: ["system"], customer_action_required: ["internal"], withdrawn: ["customer", "internal"] },
-  customer_action_required: { reviewing: ["system"], supplementation_review: ["system"], withdrawn: ["customer", "internal"] },
+  customer_action_required: { reviewing: ["system"], supplementation_review: ["system"], withdrawn: ["customer", "internal"], ...DURING_SUPPLEMENTATION },
   ready_for_submission: {
     submitting: ["internal"], reviewing: ["system"], supplementation_review: ["system"],
-    customer_action_required: ["internal"], withdrawn: ["customer", "internal"],
+    customer_action_required: ["internal"], withdrawn: ["customer", "internal"], ...DURING_SUPPLEMENTATION,
   },
   // Ett misslyckat utskick går tillbaka till redo, aldrig vidare till inskickat.
   submitting: { submitted: ["system"], ready_for_submission: ["system"] },
@@ -21,11 +27,11 @@ const TRANSITIONS: Partial<Record<CaseStatus, Partial<Record<CaseStatus, Actor[]
   registered: municipalTransitions(["under_municipal_review"]),
   under_municipal_review: municipalTransitions([]),
   supplementation_required: {
-    supplementation_review: ["system"], withdrawn: ["customer", "internal"],
+    supplementation_review: ["system"], withdrawn: ["customer", "internal"], ...DURING_SUPPLEMENTATION,
   },
   supplementation_review: {
-    ready_for_submission: ["system"], customer_action_required: ["internal"], supplementation_required: ["system"],
-    withdrawn: ["customer", "internal"],
+    ready_for_submission: ["system"], customer_action_required: ["internal"],
+    withdrawn: ["customer", "internal"], ...DURING_SUPPLEMENTATION,
   },
   approved: { archived: ["customer", "internal"] },
   rejected: { archived: ["customer", "internal"] },
@@ -58,5 +64,9 @@ export const PREPARATION: CaseStatus[] = [
 ];
 export const AT_MUNICIPALITY: CaseStatus[] = ["submitted", "registered", "under_municipal_review", "supplementation_required"];
 export const CLOSED: CaseStatus[] = ["approved", "rejected", "withdrawn", "archived"];
+
+/** Ansökan är inlämnad och inte avgjord. Gäller också medan en komplettering förbereds. */
+export const isWithMunicipality = (c: { status: CaseStatus; submitted_at: Date | null }) =>
+  c.submitted_at !== null && c.status !== "submitting" && !CLOSED.includes(c.status);
 
 export const canEditDocuments = (status: CaseStatus) => PREPARATION.includes(status);

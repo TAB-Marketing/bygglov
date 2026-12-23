@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import Link from "next/link";
 import { updateTask } from "@/app/actions";
+import { CompleteTask } from "./case/complete-task";
 import { useAction } from "./use-action";
 import { Badge, button } from "./ui/primitives";
 import { PRIORITY } from "@/domain/labels";
@@ -29,7 +30,7 @@ export function TaskRow({ task, canEdit, members }: { task: TaskView; canEdit: b
           {task.needsDocument
             ? <Link href={`/cases/${task.caseId}?flik=handlingar#uppgifter`} className={button("dark", "sm")}><Upload size={15} aria-hidden />Ladda upp</Link>
             : <>{task.status === "open" && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => run(() => updateTask(task.id, { status: "in_progress" }))}>Påbörja</button>}
-              <button type="button" disabled={pending} className={button("dark", "sm")} onClick={() => run(() => updateTask(task.id, { status: "completed" }), { success: "Uppgiften är klar" })}><Check size={15} aria-hidden />Klar</button></>}
+              <CompleteTask id={task.id} title={task.title} needsDocument={false} /></>}
         </div>
       )}
     </li>

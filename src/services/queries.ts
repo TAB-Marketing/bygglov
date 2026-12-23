@@ -2,11 +2,11 @@ import "server-only";
 import type { Q } from "@/db/client";
 import { getCaseReadiness, isBlocking, type NextAction, getNextRecommendedAction, type Readiness } from "@/domain/readiness";
 import type { AuthorizationStatus, CaseStatus, CheckResult, CheckSeverity, DocumentType, Priority } from "@/domain/types";
-import { fingerprintOf, type DocumentRow } from "./case-state";
+import { AUTHORIZATION_STATUS, fingerprintOf, type DocumentRow } from "./case-state";
 
 export type CaseListItem = {
   id: string; case_number: string; title: string; property_designation: string; municipality: string; customer: string; organization: string; house_model: string | null;
-  status: CaseStatus; project_type: string; assigned_to: string | null; assignee: string | null; reviewer_id: string | null; reviewer: string | null; municipal_case_number: string | null;
+  status: CaseStatus; decision_type: string | null; project_type: string; assigned_to: string | null; assignee: string | null; reviewer_id: string | null; reviewer: string | null; municipal_case_number: string | null;
   municipal_deadline: string | null; task_deadline: string | null; submitted_at: Date | null; decision_date: string | null; last_activity_at: Date; created_at: Date;
   authorization: AuthorizationStatus | null; readiness: Readiness; next: NextAction; blocking: number; documentCount: number; preflightResult: string | null; submission_failed: boolean;
 };
@@ -28,7 +28,7 @@ export async function listCases(q: Q, organizationId: string | null): Promise<Ca
       where ($1::uuid is null or c.organization_id = $1::uuid) order by c.last_activity_at desc`, p);
   const documents = await q.rows<Pick<DocumentRow, "id" | "case_id" | "document_type" | "checksum_sha256" | "source">>(`select id, case_id, document_type, checksum_sha256, source from documents where ${scope} and is_current and deleted_at is null`, p);
   const authorizations = await q.rows<{ case_id: string; status: AuthorizationStatus }>(
-    `select distinct on (case_id) case_id, case when status = 'pending' and signing_token_expires_at < now() then 'expired' else status end as status from authorizations where ${scope} order by case_id, requested_at desc`, p);
+    `select distinct on (case_id) case_id, ${AUTHORIZATION_STATUS} as status from authorizations where ${scope} order by case_id, requested_at desc`, p);
   const runs = await q.rows<{ id: string; case_id: string; status: string; input_fingerprint: string; overall_result: string | null }>(`select distinct on (case_id) id, case_id, status, input_fingerprint, overall_result from preflight_runs where ${scope} order by case_id, created_at desc`, p);
   const results = await q.rows<{ preflight_run_id: string; result: CheckResult; severity: CheckSeverity; override_result: string | null }>("select preflight_run_id, result, severity, override_result from preflight_results where severity = 'blocking' or override_result is not null");
   const tasks = await q.rows<{ case_id: string; n: number }>(`select case_id, count(*)::int as n from tasks where ${scope} and audience = 'customer' and status in ('open','in_progress') group by case_id`, p);
@@ -44,7 +44,7 @@ export async function listCases(q: Q, organizationId: string | null): Promise<Ca
     const requirements = rulesBy.get(`${c.municipality_id}:${c.project_type}`) ?? [];
     const run = runBy.get(c.id);
     const blocking = run ? (resultsBy.get(run.id) ?? []).filter(isBlocking).length : 0;
-    const isCurrent = run?.input_fingerprint === fingerprintOf(requirements[0]?.rule_set_id ?? null, docs);
+    const isCurrent = run?.status !== "stale" && run?.input_fingerprint === fingerprintOf(requirements[0]?.rule_set_id ?? null, docs);
     const authorization = authBy.get(c.id) ?? null;
     const readiness = getCaseReadiness({
       status: c.status, requirements, hasRuleSet: requirements.length > 0, currentDocumentTypes: docs.map((d) => d.document_type), authorization,
@@ -76,12 +76,12 @@ export const listEvents = (q: Q, where: { caseId?: string; organizationId?: stri
 
 export type EmailItem = {
   id: string; case_id: string | null; direction: "inbound" | "outbound"; audience: string; sender_email: string; recipient_email: string; subject: string; body_text: string; status: string;
-  matching_method: string | null; sender_trusted: boolean | null; created_at: Date; property_designation: string | null; case_number: string | null; case_status: CaseStatus | null; municipal_case_number: string | null;
+  matching_method: string | null; sender_trusted: boolean | null; created_at: Date; property_designation: string | null; case_number: string | null; case_status: CaseStatus | null; case_submitted_at: Date | null; municipal_case_number: string | null;
   result: import("@/domain/email-parser").ParsedEmail | null; review_reasons: string[] | null; files: string[] | null;
 };
 /** Kunden ser bara mejl som är färdigbehandlade. Obekräftade beslut stannar internt. */
 export const listEmails = (q: Q, where: { caseId?: string; organizationId?: string; internal: boolean }) => q.rows<EmailItem>(
-  `select e.*, c.property_designation, c.case_number, c.status as case_status, c.municipal_case_number, r.result, r.review_reasons,
+  `select e.*, c.property_designation, c.case_number, c.status as case_status, c.submitted_at as case_submitted_at, c.municipal_case_number, r.result, r.review_reasons,
           (select array_agg(filename_snapshot order by sort_order) from submission_documents s where s.submission_id = e.submission_id) as files
      from email_messages e left join cases c on c.id = e.case_id left join email_parse_results r on r.email_message_id = e.id
     where ($1::uuid is null or e.case_id = $1::uuid) and ($2::uuid is null or e.organization_id = $2::uuid) and ($3 or e.status in ('processed','sent','failed'))

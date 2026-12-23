@@ -24,14 +24,14 @@ export default async function Dashboard() {
   const active = cases.filter((c) => !CLOSED.includes(c.status));
   const attention = cases.filter(needsCustomer).sort((a, b) => (deadlineOf(a) ?? "9999").localeCompare(deadlineOf(b) ?? "9999") || a.last_activity_at.getTime() - b.last_activity_at.getTime());
   const atMunicipality = cases.filter((c) => AT_MUNICIPALITY.includes(c.status));
-  const approved = cases.filter((c) => c.status === "approved" && c.decision_date?.slice(0, 7) === today().slice(0, 7));
+  const approved = cases.filter((c) => c.decision_type === "approved" && c.decision_date?.slice(0, 7) === today().slice(0, 7));
   const soon = attention.filter((c) => { const d = deadlineOf(c); return d && daysUntil(d) <= 7; }).length;
 
   const kpis = [
     { label: "Pågående ärenden", value: active.length, note: `${cases.length} totalt`, href: "/cases?visa=pagaende", icon: FolderOpen },
     { label: "Kräver åtgärd", value: attention.length, note: soon ? `${soon} med frist inom en vecka` : "Inga frister den närmaste veckan", href: "/cases?visa=atgard", icon: CircleAlert },
     { label: "Hos kommunen", value: atMunicipality.length, note: `${atMunicipality.filter((c) => c.status === "supplementation_required").length} väntar på komplettering`, href: "/cases?visa=kommun", icon: Landmark },
-    { label: "Beviljade denna månad", value: approved.length, note: `${cases.filter((c) => c.status === "approved").length} sedan starten`, href: "/cases?visa=beviljade", icon: BadgeCheck },
+    { label: "Beviljade denna månad", value: approved.length, note: `${cases.filter((c) => c.decision_type === "approved").length} sedan starten`, href: "/cases?visa=beviljade", icon: BadgeCheck },
   ];
   const byStatus = CASE_STATUSES.map((s) => ({ s, n: cases.filter((c) => c.status === s).length })).filter((x) => x.n > 0);
   const max = Math.max(1, ...byStatus.map((x) => x.n));

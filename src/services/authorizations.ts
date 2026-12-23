@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/dates";
 import { AppError, conflict } from "@/lib/errors";
 import { assertCanEdit, type User } from "@/lib/session";
 import { authorizationPdf } from "@/demo/drawings";
-import { getCaseFor, syncCase, type AuthorizationRow, type CaseRow } from "./case-state";
+import { AUTHORIZATION_STATUS, getCaseFor, syncCase, type AuthorizationRow, type CaseRow } from "./case-state";
 import { storeDocument } from "./documents";
 import { recordOutbound } from "./emails";
 import { actorOf, addEvent, audit, notifyCustomerTeam } from "./log";
@@ -33,6 +33,8 @@ export async function requestAuthorization(db: Db, user: User, caseId: string): 
   await db.tx(async (q) => {
     const c = await getCaseFor(q, user, caseId);
     if (CLOSED.includes(c.status)) throw conflict("Ärendet är avslutat.");
+    const expired = await q.rows<{ signed_document_id: string | null }>("update authorizations set status = 'expired' where case_id = $1 and status = 'signed' and expires_at < now() returning signed_document_id", [caseId]);
+    for (const e of expired) if (e.signed_document_id) await q.rows("update documents set is_current = false where id = $1", [e.signed_document_id]);
     const live = await q.one<{ status: string }>("select status from authorizations where case_id = $1 and status = 'signed'", [caseId]);
     if (live) throw conflict("Det finns redan en signerad fullmakt.");
     // Ett omskick gör den tidigare länken obrukbar.
@@ -64,14 +66,19 @@ export async function createDemoSigningLink(db: Db, user: User, caseId: string):
   return `/sign/${token}`;
 }
 
+/** Drar tillbaka fullmakten när uppgifterna i den inte längre stämmer. Returnerar om det fanns någon. */
+export async function invalidateAuthorization(q: Q, caseId: string, statuses: ("pending" | "signed")[]): Promise<boolean> {
+  const rows = await q.rows<{ signed_document_id: string | null }>("update authorizations set status = 'revoked', signing_token_hash = null where case_id = $1 and status = any($2::text[]) returning signed_document_id", [caseId, statuses]);
+  for (const r of rows) if (r.signed_document_id) await q.rows("update documents set is_current = false where id = $1", [r.signed_document_id]);
+  return rows.length > 0;
+}
+
 export async function revokeAuthorization(db: Db, user: User, caseId: string): Promise<void> {
   assertCanEdit(user);
   await db.tx(async (q) => {
     const c = await getCaseFor(q, user, caseId);
     if (c.status === "submitting") throw conflict("Ansökan skickas just nu.");
-    const row = await q.one<{ signed_document_id: string | null }>("update authorizations set status = 'revoked', signing_token_hash = null where case_id = $1 and status in ('pending','signed') returning signed_document_id", [caseId]);
-    if (!row) throw conflict("Det finns ingen aktiv fullmakt.");
-    if (row.signed_document_id) await q.rows("update documents set is_current = false where id = $1", [row.signed_document_id]);
+    if (!await invalidateAuthorization(q, caseId, ["pending", "signed"])) throw conflict("Det finns ingen aktiv fullmakt.");
     await addEvent(q, c, actorOf(user), { type: "authorization", title: "Fullmakten återkallades" });
     await audit(q, actorOf(user), "authorization.revoke", { type: "case", id: c.id, organizationId: c.organization_id });
     await syncCase(q, caseId);
@@ -82,7 +89,7 @@ type SigningView = { authorization: AuthorizationRow; case: CaseRow; customerNam
 
 export async function getSigningRequest(q: Q, token: string): Promise<SigningView | null> {
   const authorization = await q.one<AuthorizationRow>(
-    `select *, case when status = 'pending' and signing_token_expires_at < now() then 'expired' else status end as status from authorizations where signing_token_hash = $1`, [sha256(token)]);
+    `select *, ${AUTHORIZATION_STATUS} as status from authorizations where signing_token_hash = $1`, [sha256(token)]);
   if (!authorization) return null;
   const c = (await q.one<CaseRow>("select * from cases where id = $1", [authorization.case_id]))!;
   const { name, organization } = await details(q, c);
@@ -96,6 +103,7 @@ export async function answerSigningRequest(db: Db, token: string, answer: "sign"
     const { authorization, case: c, customerName, organizationName } = view;
     if (authorization.status === "expired") throw new AppError("LINK_EXPIRED", "Länken har gått ut. Be byggföretaget skicka en ny.", 410);
     if (authorization.status !== "pending") throw new AppError("LINK_USED", "Länken är redan använd.", 409);
+    if (CLOSED.includes(c.status)) throw new AppError("CASE_CLOSED", "Ärendet är avslutat och fullmakten behövs inte längre.", 409);
     const actor = { type: "customer" as const, id: null };
     if (answer === "decline") {
       await q.rows("update authorizations set status = 'declined' where id = $1", [authorization.id]);

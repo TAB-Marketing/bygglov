@@ -48,6 +48,9 @@ export type CaseState = {
   readiness: Readiness;
 };
 
+/** En länk som har gått ut och en fullmakt som är äldre än tolv månader räknas båda som utgångna. */
+export const AUTHORIZATION_STATUS = "case when (status = 'pending' and signing_token_expires_at < now()) or (status = 'signed' and expires_at < now()) then 'expired' else status end";
+
 export async function getCaseRow(q: Q, caseId: string): Promise<CaseRow> {
   const row = /^[0-9a-f-]{36}$/i.test(caseId) ? await q.one<CaseRow>("select * from cases where id = $1", [caseId]) : undefined;
   if (!row) throw notFound("Ärendet");
@@ -79,7 +82,7 @@ export async function loadCaseState(q: Q, caseId: string): Promise<CaseState> {
     ? await q.rows<CaseState["requirements"][number]>("select * from municipal_requirements where rule_set_id = $1 order by sort_order", [ruleSet.id])
     : [];
   const authorization = await q.one<AuthorizationRow>(
-    `select *, case when status = 'pending' and signing_token_expires_at < now() then 'expired' else status end as status
+    `select *, ${AUTHORIZATION_STATUS} as status
        from authorizations where case_id = $1 order by requested_at desc limit 1`, [caseId],
   ) ?? null;
   const run = await q.one<PreflightRow>("select * from preflight_runs where case_id = $1 order by created_at desc limit 1", [caseId]);
@@ -90,7 +93,7 @@ export async function loadCaseState(q: Q, caseId: string): Promise<CaseState> {
     "select count(*)::int as n from tasks where case_id = $1 and audience = 'customer' and status in ('open','in_progress')", [caseId],
   );
   const fingerprint = fingerprintOf(ruleSet?.id ?? null, documents);
-  const preflight = run ? { ...run, isCurrent: run.input_fingerprint === fingerprint } : null;
+  const preflight = run ? { ...run, isCurrent: run.status !== "stale" && run.input_fingerprint === fingerprint } : null;
 
   return {
     case: c, documents, ruleSetId: ruleSet?.id ?? null, requirements, authorization, preflight, fingerprint,

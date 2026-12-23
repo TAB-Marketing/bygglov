@@ -1,9 +1,10 @@
 import "server-only";
 import type { Db, Q } from "@/db/client";
+import type { DocumentType } from "@/domain/types";
 import { domainOf, matchCase, type MatchCandidate, type MatchMethod } from "@/domain/email-matching";
-import { PARSER_VERSION, parseMunicipalEmail, type ParsedEmail } from "@/domain/email-parser";
-import { AT_MUNICIPALITY, canTransition } from "@/domain/state-machine";
-import { today } from "@/lib/dates";
+import { type ManualKind, type MunicipalEvent, PARSER_VERSION, parseMunicipalEmail, type ParsedEmail } from "@/domain/email-parser";
+import { canTransition, isWithMunicipality } from "@/domain/state-machine";
+import { toDay, today } from "@/lib/dates";
 import { AppError, conflict } from "@/lib/errors";
 import { assertInternal, type User } from "@/lib/session";
 import { decisionPdf } from "@/demo/drawings";
@@ -71,15 +72,19 @@ function reviewReasons(c: CaseRow, p: ParsedEmail, trusted: boolean): string[] {
     if (p.requiredActions.length === 0) reasons.push("Det framgår inte vilka handlingar kommunen vill ha.");
     if (p.deadlineAmbiguous) reasons.push("Tidsfristen är otydlig.");
   }
-  if (!AT_MUNICIPALITY.includes(c.status)) reasons.push("Ärendet är inte hos kommunen just nu.");
+  if (!isWithMunicipality(c)) reasons.push("Ärendet är inte hos kommunen just nu.");
   return reasons;
 }
+
+const NOTIFIED: MunicipalEvent[] = ["supplementation_request", "registration", "processing_started", "decision_approved", "decision_rejected"];
 
 /** Genomför det mejlet innebär. Diarienumret sparas alltid först, även när mejlet också kräver komplettering. */
 async function apply(q: Q, start: CaseRow, p: ParsedEmail, emailId: string, actor: Actor): Promise<void> {
   let c = start;
   const move = async (to: CaseRow["status"], by: Actor, event: { title: string; description?: string }) => {
     await transitionCase(q, c, to, by, event);
+    // Ett utkast till komplettering gäller inte längre när kommunen har begärt mer eller beslutat.
+    await q.rows("update submission_drafts set status = 'invalidated' where case_id = $1 and status = 'draft'", [c.id]);
     c = { ...c, status: to };
   };
   if (p.municipalCaseNumber && p.municipalCaseNumber !== c.municipal_case_number) {
@@ -91,6 +96,9 @@ async function apply(q: Q, start: CaseRow, p: ParsedEmail, emailId: string, acto
   }
   if (p.events.includes("acknowledgment")) await addEvent(q, c, MUNICIPALITY, { type: "email", title: "Kommunen bekräftade att ansökan är mottagen" });
   if (p.events.includes("fee_notice")) await addEvent(q, c, MUNICIPALITY, { type: "email", title: "Kommunen informerade om en avgift" });
+  if (p.events.includes("fee_notice") && !p.events.some((e) => NOTIFIED.includes(e))) {
+    await notifyCustomerTeam(q, c, { title: "Avgift från kommunen", message: `${c.property_designation}: läs kommunens mejl om avgiften.`, url: `/cases/${c.id}?flik=kommunikation&mejl=${emailId}` });
+  }
   if (p.events.includes("processing_started") && canTransition(c.status, "under_municipal_review", "system")) {
     await move("under_municipal_review", MUNICIPALITY, { title: "Kommunen har börjat handlägga ansökan" });
   }
@@ -110,17 +118,25 @@ async function apply(q: Q, start: CaseRow, p: ParsedEmail, emailId: string, acto
   if (isDecision(p)) {
     const approved = p.events.includes("decision_approved");
     const label = approved ? "Bygglovet är beviljat" : "Ansökan fick avslag";
-    await move(approved ? "approved" : "rejected", actor, { title: label, description: "Beslutet är verifierat av Byggflöde." });
-    await q.rows("update cases set decision_type = $2, decision_date = $3, municipal_deadline = null where id = $1", [c.id, approved ? "approved" : "rejected", today()]);
+    const decided = p.decisionDate ?? today();
+    await move(approved ? "approved" : "rejected", actor, { title: label, description: `Beslutsdatum ${decided}. Beslutet är verifierat av Byggflöde.` });
+    await q.rows("update cases set decision_type = $2, decision_date = $3, municipal_deadline = null where id = $1", [c.id, approved ? "approved" : "rejected", decided]);
+    await q.rows("update supplementation_requests set status = 'resolved', resolved_at = now() where case_id = $1 and status <> 'resolved'", [c.id]);
     await q.rows("update tasks set status = 'cancelled' where case_id = $1 and status in ('open','in_progress')", [c.id]);
-    const pdf = await decisionPdf({ approved, property: c.property_designation, municipalNumber: c.municipal_case_number ?? "–", caseNumber: c.case_number, date: today() });
+    const pdf = await decisionPdf({ approved, property: c.property_designation, municipalNumber: c.municipal_case_number ?? "–", caseNumber: c.case_number, date: decided });
     await storeDocument(q, { organizationId: c.organization_id, caseId: c.id, type: "municipal_decision", filename: `beslut_${c.case_number}.pdf`, bytes: pdf.bytes, text: pdf.text, mimeType: "application/pdf", source: "municipality", uploadedBy: null, reviewStatus: "passed" });
     if (approved) await addEvent(q, c, MUNICIPALITY, { type: "email", title: "Startbesked krävs innan bygget får börja", description: "Ett beviljat bygglov är inte ett startbesked." });
     await notifyCustomerTeam(q, c, { title: label, message: c.property_designation, url: `/cases/${c.id}` });
   }
 }
 
-type PendingEmail = { id: string; case_id: string | null; status: string; organization_id: string | null; result: ParsedEmail };
+const MANUAL_SUMMARY: Record<ManualKind, string> = {
+  supplementation_request: "Kommunen begär komplettering.", deadline_extension: "Kommunen har gett en ny tidsfrist.", registration: "Kommunen har registrerat ansökan.",
+  processing_started: "Kommunen har börjat handlägga ansökan.", acknowledgment: "Kommunen bekräftar att ansökan är mottagen.", decision_approved: "Kommunen har beviljat bygglov.",
+  decision_rejected: "Kommunen har avslagit eller avvisat ansökan.", fee_notice: "Kommunen informerar om en avgift.", information: "Meddelande från kommunen.",
+};
+
+type PendingEmail = { id: string; created_at: Date; case_id: string | null; status: string; organization_id: string | null; result: ParsedEmail };
 async function pendingEmail(q: Q, user: User, emailId: string): Promise<PendingEmail> {
   assertInternal(user);
   const email = await q.one<PendingEmail>("select e.*, r.result from email_messages e join email_parse_results r on r.email_message_id = e.id where e.id = $1", [emailId]);
@@ -129,18 +145,58 @@ async function pendingEmail(q: Q, user: User, emailId: string): Promise<PendingE
   return email;
 }
 
-/** En granskare godkänner tolkningen, eventuellt med rättat diarienummer och datum. */
-export async function approveInterpretation(db: Db, user: User, emailId: string, edits: { municipalCaseNumber: string | null; deadline: string | null }): Promise<string> {
+export type InterpretationEdits = {
+  municipalCaseNumber: string | null; deadline: string | null;
+  /** Utelämnas när tolkningen redan stämmer. */
+  kind?: ManualKind; decisionDate?: string | null; items?: { title: string; documentType: DocumentType | null }[];
+};
+
+/** Kommunens fråga om tidsfrist gäller alla öppna uppgifter som kommunen har begärt. */
+async function extendDeadline(q: Q, c: CaseRow, deadline: string): Promise<void> {
+  await q.rows("update cases set municipal_deadline = $2 where id = $1", [c.id, deadline]);
+  await q.rows("update supplementation_requests set deadline = $2 where case_id = $1 and source = 'municipality' and status <> 'resolved'", [c.id, deadline]);
+  await q.rows("update tasks set due_date = $2 where case_id = $1 and status in ('open','in_progress') and supplementation_request_id in (select id from supplementation_requests where case_id = $1 and source = 'municipality')", [c.id, deadline]);
+  await addEvent(q, c, MUNICIPALITY, { type: "email", title: `Ny tidsfrist från kommunen: ${deadline}` });
+  await notifyCustomerTeam(q, c, { title: "Ny tidsfrist från kommunen", message: `${c.property_designation}: senast ${deadline}`, url: `/cases/${c.id}?flik=handlingar` });
+}
+
+/** En granskare godkänner tolkningen eller anger själv vad mejlet innebär. */
+export async function approveInterpretation(db: Db, user: User, emailId: string, edits: InterpretationEdits): Promise<string> {
   return db.tx(async (q) => {
     const email = await pendingEmail(q, user, emailId);
     if (!email.case_id) throw conflict("Koppla mejlet till ett ärende först.");
     const c = await getCaseFor(q, user, email.case_id);
-    if (!AT_MUNICIPALITY.includes(c.status)) throw conflict("Ärendet är inte hos kommunen just nu. Hantera ärendet först och godkänn sedan mejlet.");
+    const { kind } = edits;
     const parsed: ParsedEmail = { ...email.result, municipalCaseNumber: edits.municipalCaseNumber?.trim().toUpperCase() || null, deadline: edits.deadline || null };
-    if (isDecision(parsed) && !canTransition(c.status, "approved", "internal")) throw conflict("Ärendet har en öppen komplettering. Slutför den innan beslutet registreras.");
-    await apply(q, c, parsed, emailId, actorOf(user));
+    if (kind) {
+      // Granskarens val ersätter tolkningen, men sidouppgifter som en avgift i samma mejl får följa med.
+      const side = email.result.events.filter((e) => e === "registration" || e === "fee_notice" || e === "acknowledgment");
+      const manual = kind === "information" || kind === "deadline_extension";
+      parsed.events = manual ? [] : [...new Set([kind, ...side])];
+      parsed.classification = kind;
+      parsed.requiredActions = kind === "supplementation_request" ? (edits.items ?? []).map((i) => ({ ...i, description: `Kommunen efterfrågar: ${i.title}.` })) : [];
+      if (kind !== email.result.classification) parsed.summary = MANUAL_SUMMARY[kind];
+      if (kind === "supplementation_request" && parsed.requiredActions.length === 0) throw new AppError("NO_ITEMS", "Ange minst en sak som kommunen vill ha.", 422);
+      if (kind === "registration" && !parsed.municipalCaseNumber) throw new AppError("NUMBER_REQUIRED", "Ange diarienumret.", 422);
+      if (kind === "deadline_extension" && !parsed.deadline) throw new AppError("DEADLINE_REQUIRED", "Ange den nya tidsfristen.", 422);
+    }
+    if (parsed.events.length === 0 && !kind) throw new AppError("KIND_REQUIRED", "Välj vad mejlet innebär.", 422);
+    // En faktura eller ett svar kan komma efter beslutet. Sådant ändrar inte ärendets status.
+    const passive = parsed.classification === "information" || (parsed.events.length > 0 && parsed.events.every((e) => e === "fee_notice" || e === "acknowledgment"));
+    if (!passive && !isWithMunicipality(c)) throw conflict("Ärendet är inte hos kommunen just nu, så bara information och avgifter kan registreras.");
+    if (isDecision(parsed)) {
+      parsed.decisionDate = edits.decisionDate || email.result.decisionDate || toDay(email.created_at);
+      if (parsed.decisionDate > today()) throw new AppError("INVALID_DATE", "Beslutsdatumet kan inte ligga i framtiden.", 422);
+    }
+    if (parsed.classification === "information") {
+      await addEvent(q, c, MUNICIPALITY, { type: "email", title: "Meddelande från kommunen" });
+      await notifyCustomerTeam(q, c, { title: "Meddelande från kommunen", message: c.property_designation, url: `/cases/${c.id}?flik=kommunikation&mejl=${emailId}` });
+    } else {
+      await apply(q, c, parsed, emailId, actorOf(user));
+      if (parsed.classification === "deadline_extension") await extendDeadline(q, c, parsed.deadline!);
+    }
     await q.rows("update email_messages set status = 'processed' where id = $1", [emailId]);
-    await q.rows("update email_parse_results set processing_status = 'applied', result = $2, reviewed_by = $3, reviewed_at = now() where email_message_id = $1", [emailId, JSON.stringify(parsed), user.id]);
+    await q.rows("update email_parse_results set processing_status = 'applied', classification = $4, result = $2, reviewed_by = $3, reviewed_at = now() where email_message_id = $1", [emailId, JSON.stringify(parsed), user.id, parsed.classification]);
     await audit(q, actorOf(user), "email.approve", { type: "email", id: emailId, organizationId: c.organization_id }, { classification: parsed.classification });
     return c.id;
   });

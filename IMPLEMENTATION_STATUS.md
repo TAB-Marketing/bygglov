@@ -9,8 +9,9 @@ Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 | Fullmakt | Klar, simulerad | Engångslänk som går ut, PDF skapas. Ingen riktig BankID |
 | Granskning före inskick | Delvis simulerad | Regler och PDF-text är på riktigt. Ritningsanalysen styrs av filnamnet |
 | Intern granskning och inskick | Klar, simulerat utskick | E-post och manuell registrering för e-tjänst |
-| Kommunens mejl | Klar, simulerad mottagning | Regelbaserad tolkning. Beslut verifieras alltid av en människa |
-| Kompletteringar, uppgifter, notiser, tidslinje | Klar | |
+| Kommunens mejl | Klar, simulerad mottagning | Regelbaserad tolkning. Oklara mejl tolkas av granskaren, och beslut verifieras alltid av en människa |
+| Kompletteringar, uppgifter, notiser, tidslinje | Klar | Svar i fil eller text. Nya handlingar granskas om automatiskt när uppgifterna är klara |
+| Ändra, återkalla och arkivera ärende | Klar | Ändrad fastighet eller åtgärd kräver ny fullmakt. Uppgifterna låses efter inskick |
 | Isolering mellan företag | Klar i servern | RLS är inte provad i Supabase |
 | Kommuner och krav | Delvis | Går att läsa men inte redigera. Exempeldata |
 | Supabase (databas, inloggning, fillagring) | Inte byggt | Appen kan använda en vanlig Postgres. Inloggning och fillagring återstår |
@@ -30,7 +31,7 @@ Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 
 | Kontroll | Omfattning |
 |---|---|
-| Enhets- och flödestester | 60: statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall |
+| Enhets- och flödestester | 69: statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall, ändrade och återkallade ärenden, mejl mitt i en komplettering |
 | Webbläsartester | 5: flöde A–G i följd, isolering (H), felfall (I), misslyckat utskick, mobil bredd |
 | Visuell kontroll | De viktigaste sidorna på 1440, 768 och 390 px, utvalda sidor på 1280 px |
 
