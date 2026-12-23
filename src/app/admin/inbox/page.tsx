@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/ui/link";
 import clsx from "clsx";
+import { DemoSwitch } from "@/components/case/demo-switch";
 import { InboxActions } from "@/components/admin/inbox-actions";
 import { PageHeader } from "@/components/layout/shell";
 import { MailList, MailView } from "@/components/mail";
@@ -39,10 +40,11 @@ export default async function AdminInbox({ searchParams }: PageProps<"/admin/inb
         <nav aria-label="Mappar" className="mb-4 flex flex-wrap gap-1.5">{Object.entries(FOLDERS).map(([key, f]) => <Link key={key} href={`/admin/inbox?mapp=${key}`} aria-current={key === folder ? "true" : undefined} className={clsx("inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium", key === folder ? "bg-pine-900 text-white" : "bg-canvas hover:bg-raised")}>{f.label}<span className={key === folder ? "text-white/80" : "text-muted"}>{all.filter(f.test).length}</span></Link>)}</nav>
         {!active ? <Empty title={folder === "hantera" ? "Alla mejl är hanterade" : "Mappen är tom"} /> : (
           <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
-            <div className="lg:max-h-[70dvh] lg:overflow-y-auto lg:border-r lg:border-line lg:pr-3"><MailList emails={emails} activeId={active.id} href={(id) => `/admin/inbox?mapp=${folder}&mejl=${id}`} /></div>
+            <div className="max-h-56 overflow-y-auto lg:max-h-[70dvh] lg:overflow-y-auto lg:border-r lg:border-line lg:pr-3"><MailList emails={emails} activeId={active.id} href={(id) => `/admin/inbox?mapp=${folder}&mejl=${id}`} /></div>
             <div className="min-w-0 p-1 lg:p-3">
               <MailView email={active} caseHref={active.case_id && `/admin/reviews/${active.case_id}`}>
                 {active.matching_method && <p className="mt-3 text-sm text-muted">Kopplat via: {MATCH_LABEL[active.matching_method as MatchMethod].toLowerCase()}</p>}
+                {!open && active.case_id && <div className="mt-4"><DemoSwitch caseId={active.case_id} label="Visa ärendet som byggföretag" /></div>}
                 {open && (
                   <section className="mt-4 rounded-2xl border-2 border-lime-deep p-4">
                     <h3 className="mb-1 font-semibold">Behöver ditt beslut</h3>

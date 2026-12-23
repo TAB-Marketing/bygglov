@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getDb } from "@/db/client";
 import { Logo } from "@/components/layout/logo";
 import { SignForm } from "@/components/sign-form";
-import { Facts } from "@/components/ui/primitives";
+import { button, Facts } from "@/components/ui/primitives";
 import { config } from "@/lib/config";
 import { formatDateTime } from "@/lib/dates";
 import { getUser } from "@/lib/session";
@@ -35,7 +35,7 @@ export default async function SignPage({ params }: PageProps<"/sign/[token]">) {
             <SignForm token={token} />
           </>
         )}
-        {back && <p className="mt-6 border-t border-line pt-4"><a href={back} className="font-medium underline underline-offset-4">Tillbaka till ärendet (visas bara i demon)</a></p>}
+        {back && <p className="mt-6 border-t border-line pt-4"><a href={back} className={button("dark")}>Tillbaka till ärendet</a></p>}
       </div>
     </main>
   );

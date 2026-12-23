@@ -5,7 +5,7 @@ import { CloudUpload, Download, Eye, FileText, History, RefreshCw, Sparkles, Tra
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { toast } from "sonner";
-import { changeDocumentType, deleteDocument, uploadExample } from "@/app/actions";
+import { changeDocumentType, deleteDocument, uploadExample, uploadMissingExamples } from "@/app/actions";
 import { DOCUMENT_LABEL, REVIEW_STATUS } from "@/domain/labels";
 import { DOCUMENT_TYPES, type DocumentType } from "@/domain/types";
 import { CompleteTask } from "./complete-task";
@@ -95,6 +95,16 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
         </section>
       )}
 
+      {demo && canEdit && missingRequired.length > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="basis-56 grow"><p className="font-semibold">Prova utan egna filer</p>
+            <p className="text-sm text-muted">Vi fyller bara i de obligatoriska handlingar som saknas.</p></div>
+          <button type="button" disabled={pending} className={button("dark")}
+            onClick={() => run(() => uploadMissingExamples(caseId), { success: "Exempelhandlingarna är tillagda" })}>
+            <Sparkles size={15} aria-hidden />{pending ? "Lägger till…" : "Lägg till alla som exempel"}
+          </button>
+        </div>
+      )}
       {canEdit && (
         <div onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}
           className={clsx("card flex flex-wrap items-center gap-4 border-2 border-dashed p-5 transition-colors", dragging ? "border-pine-700 bg-pine-100" : "border-[#b9c5c1]")}>
@@ -121,15 +131,17 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
         <section className="card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[1.0625rem] font-semibold">{missingRequired.length > 0 ? `Saknas (${missingRequired.length})` : "Kan läggas till"}</h2>
-            {demo && canEdit && missingRequired.length > 1 && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => run(async () => { let last = await uploadExample({ caseId, type: missingRequired[0]!.type }); for (const r of missingRequired.slice(1)) { if (!last.ok) break; last = await uploadExample({ caseId, type: r.type }); } return last; }, { success: "Exempelhandlingarna är tillagda" })}><Sparkles size={15} aria-hidden />{pending ? "Lägger till…" : "Lägg till alla som exempel"}</button>}
           </div>
           <ul className="divide-y divide-line">
             {missing.map((r) => (
               <li key={r.type} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 basis-60 grow"><p className="font-medium">{r.title}{!r.required && <span className="font-normal text-muted"> (inte obligatorisk)</span>}</p><p className="text-sm text-muted">{r.description}</p></div>
                 {canEdit && <div className="flex flex-wrap gap-2">
-                  {demo && r.type === "site_plan" && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(r.type, { flawed: true })}>Exempel med fel</button>}
-                  {demo && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(r.type)}><Sparkles size={15} aria-hidden />Exempel</button>}
+                  {demo && <details>
+                    <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm text-muted">Demoalternativ</summary>
+                    {r.type === "site_plan" && <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(r.type, { flawed: true })}>Exempel med fel</button>}
+                    <button type="button" disabled={pending} className={button("ghost", "sm")} onClick={() => example(r.type)}><Sparkles size={15} aria-hidden />Exempel</button>
+                  </details>}
                   <button type="button" className={button("outline", "sm")} onClick={() => pick({ type: r.type })}><Upload size={15} aria-hidden />Ladda upp</button>
                 </div>}
               </li>

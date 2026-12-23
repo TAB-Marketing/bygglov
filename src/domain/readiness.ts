@@ -128,8 +128,8 @@ export function getProcessSteps(status: CaseStatus, readiness: Readiness, author
   });
   return [
     step(submittedBefore && !sent ? "Komplettering" : "Underlag", sent || docsDone, true),
-    step("Granskning", sent || (!has("preflight") && !has("deviation")), docsDone, has("deviation")),
-    step("Fullmakt", sent || authorization === "signed", authorization === "pending", authorization === "declined" || authorization === "expired"),
+    step("Fullmakt", sent || authorization === "signed", docsDone || authorization === "pending", authorization === "declined" || authorization === "expired"),
+    step("Granskning", sent || (!has("preflight") && !has("deviation")), docsDone && authorization === "signed", has("deviation")),
     step(submittedBefore && !sent ? "Nytt inskick" : "Inskick", sent, readiness.isReady),
     step("Handläggning", decided, sent && !decided),
     { label: status === "rejected" ? "Avslag" : "Beslut", state: status === "approved" ? "done" : status === "rejected" ? "blocked" : "upcoming" },
