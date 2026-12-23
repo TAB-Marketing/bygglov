@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowRight, BadgeCheck, CircleAlert, FolderOpen, Landmark, Plus } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import { PageHeader } from "@/components/layout/shell";
 import { Deadline, StatusBadge } from "@/components/cases/bits";

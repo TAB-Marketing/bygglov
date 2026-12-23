@@ -5,10 +5,12 @@ import { Badge, Card, Facts } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { CHANNEL, projectTypeLabel } from "@/domain/labels";
 import type { SubmissionMethod } from "@/domain/types";
+import { requireInternalUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Kommun" };
 
 export default async function MunicipalityPage({ params }: PageProps<"/admin/municipalities/[id]">) {
+  await requireInternalUser();
   const { id } = await params;
   const db = await getDb();
   const m = /^[0-9a-f-]{36}$/.test(id) ? await db.one<{ name: string; county: string; municipality_code: string; submission_method: SubmissionMethod; building_permit_email: string; max_attachment_size_mb: number; submission_instructions: string | null }>("select * from municipalities where id = $1", [id]) : undefined;

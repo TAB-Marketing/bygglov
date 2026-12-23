@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { Building2, ClipboardCheck, FolderOpen, Inbox, LayoutGrid, ListChecks, MailPlus, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { usePathname } from "next/navigation";
 
 type Item = { href: string; label: string; icon: LucideIcon; exact?: boolean };
@@ -30,7 +30,7 @@ export function Nav({ area, counts }: { area: "portal" | "admin"; counts: Record
           const count = counts[href];
           return (
             <li key={href}>
-              <Link href={href} aria-current={active ? "page" : undefined}
+              <Link href={href} prefetch="auto" aria-current={active ? "page" : undefined}
                 className={clsx("flex min-h-12 items-center gap-3 rounded-xl px-3.5 font-medium transition-colors duration-150", active ? "bg-lime text-pine-950" : "text-white/85 hover:bg-white/8 hover:text-white")}>
                 <Icon size={19} strokeWidth={1.8} aria-hidden />
                 <span className="flex-1">{label}</span>

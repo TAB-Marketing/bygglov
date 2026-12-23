@@ -42,13 +42,13 @@ export async function evaluate(input: EngineInput, projectType: string): Promise
 }
 
 export async function saveResults(q: Q, runId: string, results: CheckOutcome[]): Promise<void> {
-  for (const [i, r] of results.entries()) {
-    await q.rows(
-      `insert into preflight_results (preflight_run_id, document_id, document_type, check_key, title, method, result, severity, confidence, explanation, recommendation, page, source_reference, sort_order)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [runId, r.documentId, r.documentType, r.key, r.title, r.method, r.result, r.severity, r.confidence, r.explanation, r.recommendation, r.page, r.source, i],
-    );
-  }
+  // En sats för alla resultat, eftersom varje anrop till databasen är en resa över nätet.
+  await q.rows(
+    `insert into preflight_results (preflight_run_id, document_id, document_type, check_key, title, method, result, severity, confidence, explanation, recommendation, page, source_reference, sort_order)
+     select $1, r."documentId", r."documentType", r.key, r.title, r.method, r.result, r.severity, r.confidence, r.explanation, r.recommendation, r.page, r.source, r.position - 1
+       from rows from (jsonb_to_recordset($2::jsonb) as ("documentId" uuid, "documentType" document_type, key text, title text, method text, result text, severity text, confidence numeric, explanation text, recommendation text, page int, source text))
+            with ordinality r("documentId", "documentType", key, title, method, result, severity, confidence, explanation, recommendation, page, source, position)`,
+    [runId, JSON.stringify(results)]);
   // Handlingar utan egen kontroll, som ansökningsblanketten, är inte granskade till innehållet. En människa behöver läsa dem.
   await q.rows("update documents set review_status = 'manual_review' where is_current and deleted_at is null and review_status = 'pending' and source in ('customer_upload','internal_upload') and case_id = (select case_id from preflight_runs where id = $1)", [runId]);
   for (const id of new Set(results.map((r) => r.documentId).filter((x) => x !== null))) {

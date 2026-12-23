@@ -1,5 +1,6 @@
 import { ChevronDown, LogOut, Menu, Search } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { logOut, signIn } from "@/app/actions";
 import { button } from "@/components/ui/primitives";
@@ -49,7 +50,8 @@ export async function Shell({ user, area, children }: { user: User; area: "porta
 }
 
 export async function PageHeader({ title, subtitle, back }: { title: string; subtitle?: ReactNode; back?: { href: string; label: string } }) {
-  const user = (await getUser())!;
+  const user = await getUser();
+  if (!user) redirect("/login");
   const db = await getDb();
   const rows = await db.rows<{ id: string; title: string; message: string; action_url: string; read_at: Date | null; created_at: Date }>(
     "select * from notifications where user_id = $1 order by created_at desc limit 12", [user.id]);

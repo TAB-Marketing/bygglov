@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
 import { PageHeader } from "@/components/layout/shell";

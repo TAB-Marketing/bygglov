@@ -74,8 +74,24 @@ const CASES: Spec[] = [
   { org: "C", title: "Villa Storvreta", property: "Storvreta 47:9", city: "Uppsala", address: "Provgatan 1", municipality: "Uppsala", type: house, model: "Nord 2", customer: ["Elin", "Testvall"], stage: "processing", age: 58 },
 ];
 
+/** Tabeller vars id:n syns i adresser. */
+const LINKED = ["cases", "documents", "email_messages", "tasks"];
+
+/** Löpande id:n under tiden exempeldatan skapas, så att en länk fungerar på varje serverinstans och efter en återställning. */
+async function withFixedIds(q: Q, fill: () => Promise<void>): Promise<void> {
+  await q.exec("create sequence demo_id");
+  for (const t of LINKED) await q.exec(`alter table ${t} alter column id set default ('d0000000-0000-4000-8000-' || lpad(nextval('demo_id')::text, 12, '0'))::uuid`);
+  await fill();
+  for (const t of LINKED) await q.exec(`alter table ${t} alter column id set default gen_random_uuid()`);
+  await q.exec("drop sequence demo_id");
+}
+
 export async function seed(q: Q): Promise<void> {
   await seedBase(q);
+  await withFixedIds(q, () => seedCases(q));
+}
+
+async function seedCases(q: Q): Promise<void> {
   const ordered = [...CASES].sort((a, b) => b.age - a.age);
   const perYear = new Map<number, number>();
   for (const [i, spec] of ordered.entries()) {
@@ -85,6 +101,7 @@ export async function seed(q: Q): Promise<void> {
     await seedCase(q, spec, `BF-${year}-${String(n).padStart(4, "0")}`, i);
   }
   for (const [year, last] of perYear) await q.rows("insert into case_number_counters values ($1, $2)", [year, last]);
+  await q.exec("update cases c set last_activity_at = (select max(e.created_at) from case_events e where e.case_id = c.id)");
   await seedUnmatched(q);
 }
 
@@ -103,19 +120,22 @@ async function seedBase(q: Q) {
     if (org) await q.rows("insert into organization_members values ($1,$2,$3)", [org, uid, role]);
     else await q.rows("insert into internal_users values ($1,$2)", [uid, role]);
   }
-  for (const [name, code, county, slug, method] of MUNICIPALITIES) {
-    const m = (await q.one<{ id: string }>(
-      `insert into municipalities (name, municipality_code, county, building_permit_email, submission_method, max_attachment_size_mb, submission_instructions, verification_status)
-       values ($1,$2,$3,$4,$5,$6,$7,'demo') returning id`,
-      [name, code, county, `bygglov@${slug}.example`, method, method === "email" ? 20 : 50, method === "e_service" ? "Exempelinstruktion: ladda ned dokumentpaketet, lämna in det i kommunens e-tjänst och registrera kvittensnumret." : null]))!;
-    for (const [type, reqs] of Object.entries(DEMO_REQUIREMENTS)) {
-      const set = (await q.one<{ id: string }>("insert into municipal_rule_sets (municipality_id, project_type, title, verification_status, is_active) values ($1,$2,'Generell exempelmall','demo',true) returning id", [m.id, type]))!;
-      for (const [i, r] of reqs.entries()) {
-        await q.rows("insert into municipal_requirements (rule_set_id, requirement_key, title, description, document_type, is_required, source_reference, sort_order) values ($1,$2,$3,$4,$5,$6,$7,$8)",
-          [set.id, r.type, DOCUMENT_LABEL[r.type], r.description, r.type, r.required, "Demonstrationsdata, inte en verklig kommunal källa", i]);
-      }
-    }
-  }
+  // Kommuner och krav är över tusen rader. De skapas i tre satser i stället för ett anrop per rad.
+  await q.rows(
+    `insert into municipalities (name, municipality_code, county, building_permit_email, submission_method, max_attachment_size_mb, submission_instructions, verification_status)
+     select m->>0, m->>1, m->>2, 'bygglov@' || (m->>3) || '.example', m->>4, case when m->>4 = 'email' then 20 else 50 end, case when m->>4 = 'e_service' then $2 end, 'demo'
+       from jsonb_array_elements($1::jsonb) m`,
+    [JSON.stringify(MUNICIPALITIES), "Exempelinstruktion: ladda ned dokumentpaketet, lämna in det i kommunens e-tjänst och registrera kvittensnumret."]);
+  const requirements = Object.entries(DEMO_REQUIREMENTS).flatMap(([projectType, reqs]) =>
+    reqs.map((r, i) => ({ projectType, type: r.type, title: DOCUMENT_LABEL[r.type], description: r.description, required: r.required, order: i })));
+  await q.rows(
+    `insert into municipal_rule_sets (municipality_id, project_type, title, verification_status, is_active)
+     select m.id, t, 'Generell exempelmall', 'demo', true from municipalities m cross join jsonb_array_elements_text($1::jsonb) t`, [JSON.stringify(Object.keys(DEMO_REQUIREMENTS))]);
+  await q.rows(
+    `insert into municipal_requirements (rule_set_id, requirement_key, title, description, document_type, is_required, source_reference, sort_order)
+     select s.id, r.type, r.title, r.description, r.type::document_type, r.required, $2, r."order"
+       from municipal_rule_sets s join jsonb_to_recordset($1::jsonb) r("projectType" text, type text, title text, description text, required boolean, "order" int) on r."projectType" = s.project_type::text`,
+    [JSON.stringify(requirements), "Demonstrationsdata, inte en verklig kommunal källa"]);
 }
 
 /** Flyttar tidigare dagars händelser till kontorstid, utan att ändra deras inbördes ordning. */
@@ -166,7 +186,6 @@ async function seedCase(q: Q, s: Spec, number: string, index: number): Promise<v
     await q.rows(
       `insert into case_events (organization_id, case_id, event_type, title, description, actor_type, actor_id, visibility, old_status, new_status, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [organizationId, c.id, type, title, o.description ?? null, actor[0], actor[1], o.internal ? "internal" : "customer", o.to ? current : null, o.to ?? null, when]);
-    await q.rows("update cases set last_activity_at = $2 where id = $1", [c.id, when]);
     if (o.to) current = o.to;
   };
   const user: [string, string] = ["user", manager];

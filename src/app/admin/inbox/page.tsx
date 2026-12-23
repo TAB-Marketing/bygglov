@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import { InboxActions } from "@/components/admin/inbox-actions";
 import { PageHeader } from "@/components/layout/shell";
@@ -10,6 +10,7 @@ import { MATCH_LABEL, type MatchMethod } from "@/domain/email-matching";
 import { isWithMunicipality } from "@/domain/state-machine";
 import { toDay, today } from "@/lib/dates";
 import { listEmails, type EmailItem } from "@/services/queries";
+import { requireInternalUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Kommunmejl" };
 const FOLDERS: Record<string, { label: string; test: (e: EmailItem) => boolean }> = {
@@ -19,6 +20,7 @@ const FOLDERS: Record<string, { label: string; test: (e: EmailItem) => boolean }
 };
 
 export default async function AdminInbox({ searchParams }: PageProps<"/admin/inbox">) {
+  await requireInternalUser();
   const db = await getDb();
   const all = (await listEmails(db, { internal: true })).filter((e) => e.direction === "inbound");
   const { mapp, mejl } = await searchParams;

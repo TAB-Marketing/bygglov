@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowRight, CalendarClock, ClipboardCheck, Hourglass, MailQuestion } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import { Deadline, StatusBadge } from "@/components/cases/bits";
 import { PageHeader } from "@/components/layout/shell";
@@ -8,10 +8,12 @@ import { button, Card, Empty } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { ago, daysUntil, formatDateTime } from "@/lib/dates";
 import { listCases, deadlineOf } from "@/services/queries";
+import { requireInternalUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Intern översikt" };
 
 export default async function AdminHome() {
+  await requireInternalUser();
   const db = await getDb();
   const cases = await listCases(db, null);
   const mail = await db.rows<{ id: string; subject: string; sender_email: string; created_at: Date; property: string | null; reason: string | null }>(

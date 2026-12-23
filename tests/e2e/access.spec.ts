@@ -22,6 +22,13 @@ test("H: ett företag når inte ett annat företags ärende eller handling", asy
   expect((await page.request.get(documentUrl)).status()).toBe(404);
   await page.goto(`/admin/reviews/${caseId}`);
   await expect(page).not.toHaveURL(/\/admin/);
+  // Omdirigeringen räcker inte. Svaret får inte heller innehålla andra företags uppgifter.
+  for (const path of ["/admin", "/admin/inbox", "/admin/email-simulator"]) {
+    for (const headers of [{ Accept: "text/html" }, { RSC: "1" }] as Record<string, string>[]) {
+      const body = await (await page.request.get(path, { headers, maxRedirects: 0 })).text();
+      expect(body, path).not.toMatch(/Rydebäck|Landvetter|boras\.example/);
+    }
+  }
 });
 
 test("I: utloggade, ogiltiga länkar och otillåtna filer stoppas", async ({ page }) => {

@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite, types, type Transaction } from "@electric-sql/pglite";
 import { Pool, types as pgTypes, type PoolClient } from "pg";
@@ -26,8 +26,12 @@ const wrap = (client: PGlite | Transaction): Q => ({
 
 export async function openDatabase(dataDir?: string): Promise<Db> {
   if (dataDir) mkdirSync(path.dirname(dataDir), { recursive: true });
+  // En färdig tom databas går mer än dubbelt så fort att läsa in som att skapa. Mallen byggs av npm run build.
+  const template = path.join(process.cwd(), ".db-template.tar.gz");
+  const isNew = !dataDir || !existsSync(dataDir);
   const client = await PGlite.create({
     dataDir,
+    loadDataDir: isNew && existsSync(template) ? new Blob([readFileSync(template)]) : undefined,
     // Kalenderdatum ska vara strängar, annars flyttar tidszonen dem en dag.
     parsers: { [types.DATE]: (v) => v, [types.NUMERIC]: Number },
   });
@@ -95,11 +99,13 @@ const holder = globalThis as unknown as { __byggflodeDb?: Promise<Db> };
 export function getDb(): Promise<Db> {
   assertDemoMode();
   holder.__byggflodeDb ??= (async () => {
-    const db = config.databaseUrl ? openPostgres(config.databaseUrl) : await openDatabase(path.resolve(/* turbopackIgnore: true */ process.cwd(), config.dataDir, "db"));
+    const started = performance.now();
+    const db = config.databaseUrl ? openPostgres(config.databaseUrl) : await openDatabase(config.isTemporary ? undefined : path.resolve(/* turbopackIgnore: true */ process.cwd(), config.dataDir, "db"));
     await db.tx(async (q) => {
       await migrate(q, db);
       if (!await q.one("select 1 from organizations limit 1")) await (await import("@/demo/seed")).seed(q);
     });
+    console.log(JSON.stringify({ level: "info", job: "database", store: config.databaseUrl ? "postgres" : config.isTemporary ? "memory" : "disk", startMs: Math.round(performance.now() - started) }));
     return db;
   })().catch((error) => {
     holder.__byggflodeDb = undefined;

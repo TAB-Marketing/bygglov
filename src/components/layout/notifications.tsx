@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { markNotificationsRead } from "@/app/actions";
 import { button } from "@/components/ui/primitives";
-import { useAction } from "@/components/use-action";
+import { CHANGED, useAction } from "@/components/use-action";
+
+const BUSY_MS = 1000;
+const IDLE_MS = 6000;
 
 export type Notification = { id: string; title: string; message: string; url: string; read: boolean; when: string };
 
@@ -40,24 +43,36 @@ export function Notifications({ items, unread }: { items: Notification[]; unread
   );
 }
 
-/** Hämtar om sidan när något har ändrats på servern. Pausar i bakgrundsflikar. */
+/** Hämtar om sidan när något har ändrats på servern. Frågar tätt under en granskning, annars sällan, och pausar i bakgrundsflikar. */
 export function LiveRefresh() {
   const router = useRouter();
   useEffect(() => {
-    let last: string | null = null;
+    const seen = new Map<string, string>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
     const check = async () => {
-      if (document.hidden) return;
-      try {
-        const response = await fetch("/api/pulse");
-        if (!response.ok) return;
-        const { data } = (await response.json()) as { data: string };
-        if (last !== null && last !== data) router.refresh();
-        last = data;
-      } catch { /* tillfälligt nätfel, försök igen nästa gång */ }
+      clearTimeout(timer);
+      let wait = IDLE_MS;
+      if (!document.hidden) {
+        try {
+          const response = await fetch("/api/pulse");
+          if (response.ok) {
+            const { data } = (await response.json()) as { data: { value: string; busy: boolean; source: string } };
+            const last = seen.get(data.source);
+            if (last !== undefined && last !== data.value) router.refresh();
+            seen.set(data.source, data.value);
+            if (data.busy) wait = BUSY_MS;
+          }
+        } catch { /* tillfälligt nätfel, försök igen nästa gång */ }
+      }
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(check, wait);
     };
+    const wake = () => { if (!document.hidden) void check(); };
     void check();
-    const timer = setInterval(check, 1500);
-    return () => clearInterval(timer);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener(CHANGED, wake);
+    return () => { stopped = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); window.removeEventListener(CHANGED, wake); };
   }, [router]);
   return null;
 }

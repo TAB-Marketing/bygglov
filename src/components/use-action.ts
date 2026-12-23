@@ -5,6 +5,9 @@ import { useCallback, useTransition } from "react";
 import { toast } from "sonner";
 import type { ActionResult } from "@/app/actions";
 
+/** Skickas efter varje ändring, så att bevakningen av pågående arbete vaknar direkt. */
+export const CHANGED = "byggflode:changed";
+
 /** Kör en server action, visar fel som toast och hämtar om sidans data. */
 export function useAction() {
   const router = useRouter();
@@ -18,6 +21,7 @@ export function useAction() {
       if (message) toast.success(message);
       options.onDone?.(result.data);
       router.refresh();
+      window.dispatchEvent(new Event(CHANGED));
     });
   }, [router]);
   return { run, pending };

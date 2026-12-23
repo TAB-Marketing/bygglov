@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Play } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useState } from "react";
 import { simulateInbound, type SimulationResult } from "@/app/actions";
 import { SCENARIOS, type ScenarioContext } from "@/demo/scenarios";

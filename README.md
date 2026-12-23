@@ -60,7 +60,7 @@ Next.js (App Router), React, TypeScript i strikt läge, Tailwind CSS, Zod, Vites
 3. Skapa en Postgres-databas under **Storage** i projektet, till exempel Neon i Frankfurt, och anslut den. Då sätts `DATABASE_URL`.
 4. Driftsätt igen. Tabeller och exempeldata skapas vid första besöket.
 
-Utan databas startar appen ändå, men ändringar försvinner och du kan bli utloggad när som helst. Behåll Vercels inloggningsskydd (Deployment Protection), eftersom vem som helst med adressen annars kan välja demokonto. Filer får vara högst 4 MB på Vercel.
+Utan databas startar appen ändå. Exempelärendena fungerar, men varje serverinstans har sina egna data i minnet, så ett ärende du skapar kan saknas redan på nästa sida. `DEMO_TEMPORARY=true` ger samma läge lokalt. Behåll Vercels inloggningsskydd (Deployment Protection), eftersom vem som helst med adressen annars kan välja demokonto. Filer får vara högst 4 MB på Vercel.
 
 ## Tester
 

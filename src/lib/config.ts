@@ -9,6 +9,7 @@ const schema = z.object({
   DATABASE_URL: z.string().optional(),
   DATABASE_URL_UNPOOLED: z.string().optional(),
   DATA_DIR: z.string().optional(),
+  DEMO_TEMPORARY: z.enum(["true", "false"]).optional(),
   MAX_FILE_SIZE_MB: z.coerce.number().positive().max(200).optional(),
 });
 
@@ -23,9 +24,9 @@ export const config = {
   demoMode: env.DEMO_MODE ? env.DEMO_MODE === "true" : process.env.NODE_ENV !== "production",
   // En direkt anslutning behövs för search_path, som en transaktionspool inte behåller.
   databaseUrl: env.DATABASE_URL_UNPOOLED || env.DATABASE_URL || null,
-  // På Vercel går bara /tmp att skriva till, och innehållet försvinner när instansen stängs av.
-  dataDir: env.DATA_DIR ?? (onVercel ? "/tmp/byggflode" : "./.data"),
-  isTemporary: onVercel && !(env.DATABASE_URL_UNPOOLED || env.DATABASE_URL),
+  dataDir: env.DATA_DIR ?? "./.data",
+  // På Vercel sparas ingen disk, så utan databas ligger allt i minnet och varje serverinstans har sina egna data.
+  isTemporary: (onVercel || env.DEMO_TEMPORARY === "true") && !(env.DATABASE_URL_UNPOOLED || env.DATABASE_URL),
   // Vercel tar emot högst 4,5 MB per anrop.
   maxFileSizeMb: Math.min(env.MAX_FILE_SIZE_MB ?? 25, onVercel ? 4 : Infinity),
   inboundDomain: "inkorg.byggflode.example",

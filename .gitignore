@@ -9,3 +9,4 @@ next-env.d.ts
 test-results
 playwright-report
 .data-e2e
+.db-template.tar.gz
