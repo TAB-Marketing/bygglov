@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowDownUp, Plus, Search } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import { Deadline, DocumentProgress, StatusBadge } from "@/components/cases/bits";
 import { FilterForm } from "@/components/cases/filter-form";

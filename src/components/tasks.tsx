@@ -1,7 +1,7 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { updateTask } from "@/app/actions";
 import { CompleteTask } from "./case/complete-task";
 import { useAction } from "./use-action";

@@ -27,7 +27,8 @@ flowchart LR
 - **En granskning gäller exakt det underlag den gjordes på.** Den sparar ett fingeravtryck. Ändras en handling blir granskningen inaktuell och ansökan kan inte skickas.
 - **Databasen är sista spärren.** Unika index stoppar dubbla inskick per utkast och dubbel behandling av samma mejl. Sammansatta främmande nycklar stoppar kopplingar mellan företag.
 - **Osäkerhet går till en människa.** Beslut, motstridiga nummer, okända avsändare och mejl utan träff ändrar aldrig ett ärende automatiskt.
-- **PGlite i demon.** Den kräver ingen installation och kör samma SQL som Supabase. Nackdelen är att bara en process kan använda databasen. Med `DATABASE_URL` används därför en vanlig Postgres.
+- **PGlite i demon.** Den kräver ingen installation och kör samma SQL som Supabase. Nackdelen är att bara en process kan använda databasen. Med `DATABASE_URL` används därför en vanlig Postgres. `npm run build` skapar en tom databasmall som gör att en ny instans startar snabbare.
+- **Varje sida kontrollerar behörigheten själv.** Next kan hämta en sida utan att vänta på layouten, så kontrollen i layouten räcker inte.
 - **En ändring i taget.** PGlite kör transaktioner i följd. I Postgres ger ett lås samma ordning, så att spärrarna mot dubbla inskick gäller även med flera serverinstanser.
 
 ## Datamodell

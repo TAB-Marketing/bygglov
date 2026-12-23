@@ -5,10 +5,12 @@ import { Card, Empty } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import type { CaseStatus } from "@/domain/types";
 import { addDays, today } from "@/lib/dates";
+import { requireInternalUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "E-postsimulator" };
 
 export default async function SimulatorPage({ searchParams }: PageProps<"/admin/email-simulator">) {
+  await requireInternalUser();
   const db = await getDb();
   const rows = await db.rows<{ id: string; case_number: string; property_designation: string; municipal_case_number: string | null; status: CaseStatus; sender: string; municipality: string }>(
     `select c.*, m.building_permit_email as sender, m.name as municipality from cases c join municipalities m on m.id = c.municipality_id

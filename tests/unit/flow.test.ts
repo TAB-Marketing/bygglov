@@ -422,3 +422,15 @@ describe("när allt inte går som planerat", () => {
     expect(await status(id)).toBe("under_municipal_review");
   });
 });
+
+it("exempeldatan har samma adresser på varje serverinstans", async () => {
+  const linked = async () => {
+    const other = await openDatabase();
+    await migrate(other, other);
+    await seed(other);
+    return other.rows("select id, case_number as name from cases union all select id, original_filename from documents union all select id, subject from email_messages union all select id, title from tasks order by id");
+  };
+  const [first, second] = [await linked(), await linked()];
+  expect(first.length).toBeGreaterThan(200);
+  expect(second).toEqual(first);
+});

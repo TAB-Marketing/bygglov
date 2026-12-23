@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import clsx from "clsx";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { MailList, MailView } from "@/components/mail";
 import { PageHeader } from "@/components/layout/shell";
 import { Empty } from "@/components/ui/primitives";

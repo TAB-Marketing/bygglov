@@ -1,5 +1,5 @@
 import { Check, CircleHelp, Minus, TriangleAlert, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { CHECK, DOCUMENT_LABEL } from "@/domain/labels";

@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowDownLeft, ArrowUpRight, Paperclip } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { ReactNode } from "react";
 import { EMAIL_CLASS } from "@/domain/labels";
 import { formatDateTime, formatDate, ago } from "@/lib/dates";

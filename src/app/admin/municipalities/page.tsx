@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { PageHeader } from "@/components/layout/shell";
 import { Badge, Card } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { CHANNEL } from "@/domain/labels";
 import type { SubmissionMethod } from "@/domain/types";
+import { requireInternalUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Kommuner" };
 
 export default async function MunicipalitiesPage() {
+  await requireInternalUser();
   const rows = await (await getDb()).rows<{ id: string; name: string; municipality_code: string; county: string; submission_method: SubmissionMethod; building_permit_email: string; rules: number; cases: number }>(
     `select m.*, (select count(*)::int from municipal_rule_sets s where s.municipality_id = m.id and s.is_active) as rules, (select count(*)::int from cases c where c.municipality_id = m.id) as cases from municipalities m`);
   rows.sort((a, b) => a.name.localeCompare(b.name, "sv"));

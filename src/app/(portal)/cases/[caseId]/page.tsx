@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import { AuthorizationActions, PreflightButton } from "@/components/case/actions";
@@ -38,16 +38,20 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
   const query = await searchParams;
   const tab = typeof query.flik === "string" && query.flik in TABS ? (query.flik as keyof typeof TABS) : "oversikt";
 
-  const state = await loadCaseState(db, caseId);
+  // Frågorna är oberoende och ställs samtidigt, så att sidan bara väntar på den långsammaste.
+  const [state, info, documents, allTasks, emails] = await Promise.all([
+    loadCaseState(db, caseId),
+    db.one<{ municipality: string; method: SubmissionMethod; municipality_email: string | null; customer: string; customer_email: string; customer_phone: string | null; assignee: string | null }>(
+      `select m.name as municipality, m.submission_method as method, m.building_permit_email as municipality_email, cu.first_name || ' ' || cu.last_name as customer, cu.email as customer_email, cu.phone as customer_phone, p.first_name || ' ' || p.last_name as assignee
+         from cases c join municipalities m on m.id = c.municipality_id join customers cu on cu.id = c.customer_id left join profiles p on p.id = c.assigned_to where c.id = $1`, [caseId]).then((row) => row!),
+    db.rows<DocumentRow & { uploader: string | null }>(
+      "select d.*, p.first_name || ' ' || p.last_name as uploader from documents d left join profiles p on p.id = d.uploaded_by where case_id = $1 and deleted_at is null order by d.version desc, d.created_at", [caseId]),
+    listTasks(db, { caseId }),
+    listEmails(db, { caseId, internal: false }),
+  ]);
   const { case: c, readiness, authorization, preflight } = state;
-  const info = (await db.one<{ municipality: string; method: SubmissionMethod; municipality_email: string | null; customer: string; customer_email: string; customer_phone: string | null; assignee: string | null }>(
-    `select m.name as municipality, m.submission_method as method, m.building_permit_email as municipality_email, cu.first_name || ' ' || cu.last_name as customer, cu.email as customer_email, cu.phone as customer_phone, p.first_name || ' ' || p.last_name as assignee
-       from cases c join municipalities m on m.id = c.municipality_id join customers cu on cu.id = c.customer_id left join profiles p on p.id = c.assigned_to where c.id = $1`, [caseId]))!;
-  const documents = await db.rows<DocumentRow & { uploader: string | null }>(
-    "select d.*, p.first_name || ' ' || p.last_name as uploader from documents d left join profiles p on p.id = d.uploaded_by where case_id = $1 and deleted_at is null order by d.version desc, d.created_at", [caseId]);
   const results = preflight ? await listResults(db, preflight.id) : [];
-  const tasks = (await listTasks(db, { caseId })).filter((t) => t.status !== "completed");
-  const emails = await listEmails(db, { caseId, internal: false });
+  const tasks = allTasks.filter((t) => t.status !== "completed");
   const running = preflight?.status === "queued" || preflight?.status === "processing";
   const canEdit = user.role !== "viewer";
   const canEditDocs = canEdit && canEditDocuments(c.status);
