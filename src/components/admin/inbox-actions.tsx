@@ -21,6 +21,8 @@ export function InboxActions({ emailId, hasCase, kind: found, number, deadline, 
   cases: { id: string; label: string }[]; suggested: string; canApply: boolean;
 }) {
   const { run, pending } = useAction();
+  const [search, setSearch] = useState("");
+  const matches = cases.filter((item) => item.label.toLowerCase().includes(search.trim().toLowerCase()));
   const [caseId, setCaseId] = useState(suggested);
   const [kind, setKind] = useState<ManualKind | "">(found ?? "");
   const [edited, setEdited] = useState({ number: number ?? "", deadline: deadline ?? "", decided: decisionDate });
@@ -31,7 +33,9 @@ export function InboxActions({ emailId, hasCase, kind: found, number, deadline, 
   if (!hasCase) return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => linkEmail(emailId, caseId), { success: "Mejlet är kopplat till ärendet" }); }}>
       <label htmlFor="koppla" className="font-medium">Koppla till ärende</label>
-      <select id="koppla" required value={caseId} onChange={(e) => setCaseId(e.target.value)} className="field"><option value="">Välj ärende</option>{cases.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+      <input type="search" className="field" placeholder="Företag, kommun, fastighet eller nummer" aria-label="Sök bland inskickade ärenden" value={search} onChange={(e) => { setSearch(e.target.value); setCaseId(""); }} />
+      {!matches.length && <p role="status">Ingen träff. Kontrollera uppgifterna eller låt mejlet ligga kvar för utredning.</p>}
+      <select id="koppla" required value={caseId} onChange={(e) => setCaseId(e.target.value)} className="field"><option value="">Välj ärende</option>{matches.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
       <div className="flex flex-wrap gap-2"><button disabled={pending || !caseId} className={button("primary")}>Koppla mejlet</button>{dismiss}</div>
     </form>
   );

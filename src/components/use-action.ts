@@ -20,7 +20,7 @@ export function useAction() {
       const message = typeof options.success === "function" ? options.success(result.data) : options.success;
       if (message) toast.success(message);
       options.onDone?.(result.data);
-      router.refresh();
+      // Serveråtgärden returnerar redan den uppdaterade vyn.
       window.dispatchEvent(new Event(CHANGED));
     });
   }, [router]);

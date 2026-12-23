@@ -27,7 +27,9 @@ const wrap = (client: PGlite | Transaction): Q => ({
 export async function openDatabase(dataDir?: string): Promise<Db> {
   if (dataDir) mkdirSync(path.dirname(dataDir), { recursive: true });
   // En färdig tom databas går mer än dubbelt så fort att läsa in som att skapa. Mallen byggs av npm run build.
-  const template = path.join(process.cwd(), ".db-template.tar.gz");
+  const snapshot = path.join(process.cwd(), ".demo-template.tar.gz");
+  const template = !dataDir && config.isTemporary && existsSync(snapshot)
+    ? snapshot : path.join(process.cwd(), ".db-template.tar.gz");
   const isNew = !dataDir || !existsSync(dataDir);
   const client = await PGlite.create({
     dataDir,

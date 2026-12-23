@@ -52,6 +52,8 @@ test("I: misslyckat utskick lämnar ärendet redo för ett nytt försök", async
   await login(page, LINA);
   await page.goto("/admin/reviews?visa=redo");
   await page.getByRole("link", { name: "Torslanda 5:27" }).first().click();
+  await expect(page.getByRole("button", { name: "Godkänn & skicka till kommun" })).toBeDisabled();
+  await page.getByRole("button", { name: "Ta granskningen" }).click();
   await page.getByRole("button", { name: "Godkänn & skicka till kommun" }).click();
   await page.getByLabel("Simulera att utskicket misslyckas").check();
   await page.getByRole("button", { name: "Bekräfta simulerat inskick" }).click();

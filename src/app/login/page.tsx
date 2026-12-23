@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArrowRight, ClipboardCheck, HardHat } from "lucide-react";
 import { signIn } from "@/app/actions";
 import { DEMO_ROLES } from "@/components/layout/shell";
+import { LoginStatus } from "@/components/layout/login-status";
 import { Logo } from "@/components/layout/logo";
 import { config } from "@/lib/config";
 
@@ -29,7 +30,7 @@ export default function LoginPage() {
             <>
               <h2 className="text-2xl font-semibold">Välj hur du vill se demon</h2>
               <p className="mt-1 mb-6 text-muted">Inget lösenord behövs. Du kan byta roll när som helst.</p>
-              {config.isTemporary && <p className="mb-6 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning"><strong className="font-semibold">Ingen databas är ansluten.</strong> Ändringar kan försvinna och du kan bli utloggad när som helst.</p>}
+              {config.isTemporary && <p className="mb-6 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning"><strong className="font-semibold">Tillfällig demo.</strong> Ändringar kan försvinna när du byter sida. Använd bara påhittade uppgifter.</p>}
               <form action={signIn} className="space-y-3">
                 {choices.map(({ email, title, text, icon: Icon }) => (
                   <button key={email} name="email" value={email} className="card group flex w-full items-center gap-4 border border-line p-5 text-left transition-colors hover:border-pine-700">
@@ -38,11 +39,13 @@ export default function LoginPage() {
                     <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" aria-hidden />
                   </button>
                 ))}
+                <LoginStatus />
               </form>
               <details className="mt-6">
                 <summary className="font-medium">Fler demokonton</summary>
                 <form action={signIn} className="mt-2">
                   {DEMO_ROLES.filter(([e]) => !choices.some((c) => c.email === e)).map(([email, label]) => <button key={email} name="email" value={email} className="block min-h-11 w-full rounded-lg px-3 text-left hover:bg-white">{label}</button>)}
+                  <LoginStatus />
                 </form>
               </details>
             </>

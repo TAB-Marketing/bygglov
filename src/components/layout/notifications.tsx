@@ -8,7 +8,7 @@ import { button } from "@/components/ui/primitives";
 import { CHANGED, useAction } from "@/components/use-action";
 
 const BUSY_MS = 1000;
-const IDLE_MS = 6000;
+const IDLE_MS = 12000;
 
 export type Notification = { id: string; title: string; message: string; url: string; read: boolean; when: string };
 
@@ -50,13 +50,16 @@ export function LiveRefresh() {
     const seen = new Map<string, string>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
+    let inFlight = false;
     const check = async () => {
+      if (inFlight || stopped) return;
+      inFlight = true;
       clearTimeout(timer);
       let wait = IDLE_MS;
       if (!document.hidden) {
         try {
           const response = await fetch("/api/pulse");
-          if (response.ok) {
+          if (!stopped && response.ok) {
             const { data } = (await response.json()) as { data: { value: string; busy: boolean; source: string } };
             const last = seen.get(data.source);
             if (last !== undefined && last !== data.value) router.refresh();
@@ -66,6 +69,7 @@ export function LiveRefresh() {
         } catch { /* tillfälligt nätfel, försök igen nästa gång */ }
       }
       clearTimeout(timer);
+      inFlight = false;
       if (!stopped) timer = setTimeout(check, wait);
     };
     const wake = () => { if (!document.hidden) void check(); };

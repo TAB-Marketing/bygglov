@@ -33,6 +33,7 @@ export function MailView({ email, caseHref, children }: { email: EmailItem; case
       <h2 className="text-lg font-semibold">{email.subject}</h2>
       <p className="mt-1 text-sm text-muted">Från {email.sender_email} till {email.recipient_email}<br />{formatDateTime(email.created_at)}{email.direction === "outbound" && ", simulerat utskick"}</p>
       {caseHref && <p className="mt-2 text-sm"><Link href={caseHref} className="font-medium underline underline-offset-4">Öppna {email.property_designation} ({email.case_number})</Link></p>}
+      <div className="mt-5 max-w-prose whitespace-pre-line wrap-anywhere">{email.body_text}</div>
       {p && p.events.length > 0 && (
         <section className="mt-5 rounded-2xl bg-canvas p-4">
           <h3 className="mb-3 font-semibold">Det här har vi hittat i mejlet</h3>
@@ -46,7 +47,7 @@ export function MailView({ email, caseHref, children }: { email: EmailItem; case
         </section>
       )}
       {children}
-      <div className="mt-5 max-w-prose whitespace-pre-line">{email.body_text}</div>
+
       {email.files && email.files.length > 0 && (
         <section className="mt-5 border-t border-line pt-4"><h3 className="mb-2 text-sm font-semibold">{email.files.length} bilagor</h3><ul className="space-y-1 text-sm">{email.files.map((f) => <li key={f} className="flex items-center gap-2"><Paperclip size={14} aria-hidden />{f}</li>)}</ul></section>
       )}

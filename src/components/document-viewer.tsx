@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Download, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import { button } from "./ui/primitives";
@@ -9,6 +9,13 @@ import { button } from "./ui/primitives";
 export function DocumentViewer({ id, name, mimeType, page: startPage = 1 }: { id: string; name: string; mimeType: string; page?: number }) {
   const url = `/api/documents/${id}`;
   const isPdf = mimeType === "application/pdf";
+  const panel = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    const sync = () => setExpanded(document.fullscreenElement === panel.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -55,7 +62,7 @@ export function DocumentViewer({ id, name, mimeType, page: startPage = 1 }: { id
 
   const pages = pdf?.numPages ?? 1;
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={panel} className="flex h-full min-h-0 flex-col fullscreen:bg-white fullscreen:p-4">
       <div className="flex flex-wrap items-center gap-1 pb-3">
         <p className="mr-auto min-w-0 truncate text-sm font-medium" title={name}>{name}</p>
         <div className="flex items-center gap-1">
@@ -67,6 +74,10 @@ export function DocumentViewer({ id, name, mimeType, page: startPage = 1 }: { id
         <button type="button" className={button("ghost", "icon")} disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)} aria-label="Zooma ut"><ZoomOut size={18} aria-hidden /></button>
         <span className="w-12 text-center text-sm tabular-nums">{Math.round(zoom * 100)} %</span>
         <button type="button" className={button("ghost", "icon")} disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)} aria-label="Zooma in"><ZoomIn size={18} aria-hidden /></button>
+        <button type="button" className={button("ghost", "icon")} aria-label={expanded ? "Avsluta helskärm" : "Visa i helskärm"}
+          onClick={() => { if (expanded) void document.exitFullscreen(); else if (!document.fullscreenEnabled) window.open(url, "_blank", "noopener"); else void panel.current?.requestFullscreen().catch(() => window.open(url, "_blank", "noopener")); }}>
+          {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
         <a href={`${url}?ladda-ned`} className={button("ghost", "icon")} aria-label="Ladda ned"><Download size={18} aria-hidden /></a>
         </div>
       </div>

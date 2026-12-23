@@ -16,13 +16,13 @@ import { AUTHORIZATION, CHANNEL, DOCUMENT_LABEL, projectTypeLabel, REVIEW_STATUS
 import { isBlocking } from "@/domain/readiness";
 import { canEditDocuments, canTransition } from "@/domain/state-machine";
 import type { DocumentType, SubmissionMethod } from "@/domain/types";
-import { addDays, formatDate, formatSize, today } from "@/lib/dates";
+import { addDays, formatDateTime, formatDate, formatSize, today } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { requireInternalUser } from "@/lib/session";
 import { getCaseFor, loadCaseState } from "@/services/case-state";
 import { listResults } from "@/services/preflight";
 import { listEvents } from "@/services/queries";
-import { ensureDraft, getAttachments, getSubmissionBlockers } from "@/services/submissions";
+import { currentDraft, ensureDraft, getAttachments, getSubmissionBlockers } from "@/services/submissions";
 
 export const metadata: Metadata = { title: "Granska ärende" };
 const TABS = { granskning: "Granskning", krav: "Krav", ansokan: "Ansökan", historik: "Historik" };
@@ -31,11 +31,15 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
   const user = await requireInternalUser();
   const db = await getDb();
   const { caseId } = await params;
-  await getCaseFor(db, user, caseId).catch((e: unknown) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
+  const authorized = await getCaseFor(db, user, caseId).catch((e: unknown) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
   const query = await searchParams;
 
-  const draft = await db.tx((q) => ensureDraft(q, caseId));
-  const state = await loadCaseState(db, caseId);
+  const state = await loadCaseState(db, authorized);
+  // Använd ett befintligt aktuellt utkast utan att ta det globala skrivlåset.
+  const draft = authorized.status === "ready_for_submission"
+    ? (await currentDraft(db, state)) ?? await db.tx((q) => ensureDraft(q, caseId)) : null;
+  const lastStatus = authorized.status === "ready_for_submission" ? await db.one<{ old_status: string; created_at: Date }>(
+    "select old_status, created_at from case_events where case_id = $1 and new_status is not null order by created_at desc limit 1", [caseId]) : null;
   const { case: c, documents, preflight, authorization } = state;
   const tab = typeof query.flik === "string" && query.flik in TABS ? (query.flik as keyof typeof TABS) : draft ? "ansokan" : "granskning";
   const info = (await db.one<{ municipality: string; method: SubmissionMethod; email: string | null; limit: number | null; instructions: string | null; verification: string; customer: string; customer_email: string; organization: string; reviewer: string | null }>(
@@ -47,6 +51,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
   const included = attachments.filter((a) => a.included);
   const size = included.reduce((sum, a) => sum + a.file_size_bytes, 0);
   const blockers = await getSubmissionBlockers(db, state, draft);
+  if (c.reviewer_id && c.reviewer_id !== user.id) blockers.unshift("Ta granskningen innan du skickar ansökan.");
   const open = documents.find((d) => d.id === query.dok) ?? documents.find((d) => d.document_type === "site_plan") ?? documents[0];
   const page = Number(query.sida) || 1;
   const href = (change: Record<string, string>) => `/admin/reviews/${caseId}?${new URLSearchParams({ flik: tab, ...(open ? { dok: open.id } : {}), ...change })}`;
@@ -57,7 +62,11 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/a
   return (
     <>
       <PageHeader title={c.property_designation} subtitle={`${info.organization} · ${c.case_number} · ${info.municipality}`} back={{ href: "/admin/reviews", label: "Granskningskö" }} />
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_25rem] 2xl:grid-cols-[16rem_minmax(0,43fr)_minmax(0,35fr)]">
+      {lastStatus?.old_status === "submitting" && <div role="alert" className="rounded-xl bg-danger-soft p-4 text-danger">
+        <strong>Senaste utskicket misslyckades · {formatDateTime(lastStatus.created_at)}</strong>
+        <p>Kontrollera mottagaren och bilagorna under Ansökan innan du försöker igen.</p>
+      </div>}
+      <div className="review-space grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_25rem] 2xl:grid-cols-[16rem_minmax(0,43fr)_minmax(0,35fr)]">
         <aside className="card space-y-6 p-5 max-lg:order-2">
           <div className="space-y-3"><StatusBadge status={c.status} /><Deadline day={c.municipal_deadline} />
             <Facts items={[["Granskare", info.reviewer ?? "Ingen"], ["Åtgärd", projectTypeLabel(c.project_type)], ["Slutkund", info.customer], ["Diarienummer", c.municipal_case_number], ["Fullmakt", authorization ? <Badge tone={AUTHORIZATION[authorization.status].tone}>{AUTHORIZATION[authorization.status].label}</Badge> : "Inte skickad"], ["Kanal", CHANNEL[info.method]]]} />

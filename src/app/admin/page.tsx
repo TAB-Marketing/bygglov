@@ -30,7 +30,7 @@ export default async function AdminHome() {
 
   const kpis = [
     { label: "Redo att skickas", value: ready.length, note: failed.length ? `${failed.length} efter misslyckat utskick` : "Väntar på ditt godkännande", href: "/admin/reviews?visa=redo", icon: ClipboardCheck },
-    { label: "Kompletteringar att granska", value: supplements.length, note: "Nya handlingar från kunden", href: "/admin/reviews?visa=komplettering", icon: Hourglass },
+    { label: "Kompletteringar att granska", value: supplements.length, note: "Nya handlingar från kunden", href: "/admin/reviews?visa=granska", icon: Hourglass },
     { label: "Mejl att hantera", value: mail.length, note: "Okopplade eller osäkra", href: "/admin/inbox", icon: MailQuestion },
     { label: "Frister inom en vecka", value: deadlines.length, note: "Satta av kommunen", href: "/admin/reviews?visa=frist", icon: CalendarClock },
   ];

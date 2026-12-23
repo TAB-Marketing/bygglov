@@ -21,7 +21,7 @@ export const LABEL: Record<Field, string> = {
   propertyDesignation: "Fastighetsbeteckning", propertyAddress: "Gatuadress", postalCode: "Postnummer", city: "Ort", municipalityId: "Kommun", title: "Projektnamn", projectType: "Typ av åtgärd",
   houseModel: "Husmodell", description: "Beskrivning", externalReference: "Ert projektnummer", assignedTo: "Ansvarig projektledare", firstName: "Förnamn", lastName: "Efternamn", email: "E-postadress", phone: "Telefonnummer",
 };
-const DRAFT_KEY = "byggflode-nytt-arende";
+
 
 export function validate(field: Field, v: string): string | null {
   const value = v.trim();
@@ -42,6 +42,7 @@ export function validate(field: Field, v: string): string | null {
 export function NewCaseForm({ municipalities, members, requirements, userId }: {
   municipalities: { id: string; name: string }[]; members: { id: string; name: string }[]; requirements: Record<string, { label: string; required: boolean }[]>; userId: string;
 }) {
+  const draftKey = "byggflode-nytt-arende:" + userId;
   const empty = (): Values => ({ ...(Object.fromEntries(Object.keys(LABEL).map((k) => [k, ""])) as Values), assignedTo: members.some((m) => m.id === userId) ? userId : "" });
   const [values, setValues] = useState<Values>(empty);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -52,14 +53,14 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
 
   // Påbörjade uppgifter överlever en omladdning men lämnar aldrig fliken.
   useEffect(() => {
-    const saved = sessionStorage.getItem(DRAFT_KEY);
-    if (saved) try { setValues((v) => ({ ...v, ...(JSON.parse(saved) as Partial<Values>) })); } catch { sessionStorage.removeItem(DRAFT_KEY); }
-  }, []);
+    const saved = sessionStorage.getItem(draftKey);
+    if (saved) try { setValues((v) => ({ ...v, ...(JSON.parse(saved) as Partial<Values>) })); } catch { sessionStorage.removeItem(draftKey); }
+  }, [draftKey]);
 
   const set = (field: Field, value: string) => {
     const next = { ...values, [field]: value };
     setValues(next);
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+    sessionStorage.setItem(draftKey, JSON.stringify(next));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: validate(field, value) ?? undefined }));
   };
   const goTo = (n: number) => { setStep(n); requestAnimationFrame(() => heading.current?.focus()); };
@@ -72,7 +73,7 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
   };
   const submit = () => run(() => createCase({ ...values, projectType: values.projectType as ProjectType }), {
     success: (c) => `Ärende ${c.caseNumber} är skapat`,
-    onDone: (c) => { sessionStorage.removeItem(DRAFT_KEY); router.push(`/cases/${c.id}?flik=handlingar`); },
+    onDone: (c) => { sessionStorage.removeItem(draftKey); router.push(`/cases/${c.id}?flik=handlingar`); },
   });
 
   const input = (field: Field, o: { optional?: boolean; hint?: string; type?: string; className?: string; options?: { value: string; label: string }[]; area?: boolean; inputMode?: "numeric" } = {}) => {
@@ -108,7 +109,8 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
         ))}
       </ol>
       <form className="card p-5 sm:p-8" noValidate onSubmit={(e) => { e.preventDefault(); if (step === 3) submit(); else next(); }}>
-        <h2 ref={heading} tabIndex={-1} className="mb-6 text-xl font-semibold outline-none">{STEPS[step]!.title}</h2>
+        <h2 ref={heading} tabIndex={-1} className="mb-1 text-xl font-semibold outline-none">{STEPS[step]!.title}</h2>
+        <p className="mb-6 text-sm text-muted">Steg {step + 1} av {STEPS.length} · Dina uppgifter sparas i den här fliken tills ärendet skapas.</p>
         {step === 0 && <div className="grid gap-5 sm:grid-cols-6">
           {input("propertyDesignation", { className: "sm:col-span-6", hint: "Trakt och nummer, till exempel Hovås 12:34. Ta med namnet men inte kommunen." })}
           {input("propertyAddress", { optional: true, className: "sm:col-span-6" })}

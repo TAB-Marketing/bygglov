@@ -107,3 +107,9 @@ Inget av det här är byggt än. Avsnitten visar var varje del ska kopplas in.
 - Alla interna granskare ser alla företags ärenden.
 - Personnummer samlas inte in.
 - Gallring, radering och registerutdrag enligt GDPR saknas.
+
+### Tillfällig demo och svarstider
+
+Vid byggning skapas två lokala PGlite-mallar. Den förifyllda mallen innehåller bara syntetiska ärenden och handlingar från byggtillfället. Den används för den tillfälliga demon utan beständig databas. Datum i mallen utgår från byggdagen. En manuell återställning skapar nya exempel med aktuella datum och tar bort ändringar i den berörda demodatabasen.
+
+För en sammanhängande visning mellan olika serverinstanser krävs delad Postgres enligt Vercel-avsnittet ovan. En förifylld mall kortar startarbetet men synkroniserar inte ändringar mellan instanser. Använd inga riktiga kunduppgifter i demon. Välj en separat databas för varje testmiljö.

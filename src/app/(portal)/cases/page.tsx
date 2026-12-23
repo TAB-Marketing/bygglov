@@ -10,7 +10,7 @@ import { getDb } from "@/db/client";
 import { STATUS } from "@/domain/labels";
 import { AT_MUNICIPALITY, CLOSED } from "@/domain/state-machine";
 import { CASE_STATUSES } from "@/domain/types";
-import { ago } from "@/lib/dates";
+import { ago, today } from "@/lib/dates";
 import { requirePortalUser } from "@/lib/session";
 import { deadlineOf, listCases, listMembers, needsCustomer, type CaseListItem } from "@/services/queries";
 
@@ -20,8 +20,7 @@ const PAGE_SIZE = 12;
 export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
   const user = await requirePortalUser();
   const db = await getDb();
-  const all = await listCases(db, user.organizationId);
-  const members = await listMembers(db, user.organizationId);
+  const [all, members] = await Promise.all([listCases(db, user.organizationId), listMembers(db, user.organizationId)]);
   const raw = await searchParams;
   const get = (key: string) => { const v = raw[key]; return typeof v === "string" ? v : ""; };
 
@@ -35,6 +34,10 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
     beviljade: { label: "Beviljade", test: (c) => c.decision_type === "approved" },
     arkiv: { label: "Arkiverade", test: (c) => c.status === "archived" },
   };
+  if (get("visa") === "manad") {
+    const month = today().slice(0, 7);
+    views.manad = { label: "Beviljade denna månad", test: (c) => c.decision_type === "approved" && c.decision_date?.slice(0, 7) === month };
+  }
   const view = views[get("visa")] ? get("visa") : "alla";
   const q = get("q").toLowerCase().trim();
   const sort = get("sortera") || "aktivitet";
@@ -75,13 +78,16 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
             {view !== "alla" && <input type="hidden" name="visa" value={view} />}
             <div className="relative min-w-56 grow sm:max-w-80">
               <Search size={17} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" aria-hidden />
-              <input type="search" name="q" defaultValue={get("q")} aria-label="Sök i listan" placeholder="Sök i listan" className="field rounded-full pl-11" />
+              <input type="search" name="q" defaultValue={get("q")} aria-label="Sök i listan" placeholder="Fastighet, kund eller nummer" className="field rounded-full pl-11" />
             </div>
             <select name="status" defaultValue={get("status")} aria-label="Status" className="field w-auto grow rounded-full sm:grow-0"><option value="">Alla statusar</option>{CASE_STATUSES.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}</select>
             <select name="kommun" defaultValue={get("kommun")} aria-label="Kommun" className="field w-auto grow rounded-full sm:grow-0"><option value="">Alla kommuner</option>{municipalities.map((m) => <option key={m}>{m}</option>)}</select>
             <select name="ansvarig" defaultValue={get("ansvarig")} aria-label="Ansvarig" className="field w-auto grow rounded-full sm:grow-0"><option value="">Alla ansvariga</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
             <select name="sortera" defaultValue={get("sortera")} aria-label="Sortering" className="field w-auto grow rounded-full sm:grow-0"><option value="">Senast uppdaterad</option><option value="frist">Närmaste tidsfrist</option><option value="nummer">Ärendenummer</option><option value="fastighet">Fastighet</option></select>
+            <button type="submit" className={button("outline","sm")}>Sök</button>
+            {(q || get("kommun") || get("ansvarig") || get("status") || get("sortera") || view !== "alla") && <Link href="/cases" className={button("ghost","sm")}>Rensa filter</Link>}
           </FilterForm>
+          <p aria-live="polite" className="mt-2 text-sm text-muted">{rows.length} av {all.length} ärenden · {views[view]!.label}</p>
         </div>
 
         {visible.length === 0 ? (
@@ -96,7 +102,7 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
                 {visible.map((c) => (
                   <tr key={c.id} className="relative border-b border-line last:border-0 hover:bg-canvas [&>td]:px-3 [&>td]:py-3">
                     <td><Link href={`/cases/${c.id}`} className="text-[0.9375rem] font-semibold after:absolute after:inset-0">{c.property_designation}</Link><span className="block text-muted">{c.title} · <span className="whitespace-nowrap tabular-nums">{c.case_number}</span></span></td>
-                    <td>{c.municipality}</td><td className="hidden 2xl:table-cell">{c.customer}</td><td><StatusBadge status={c.status} /></td><td><DocumentProgress readiness={c.readiness} /></td>
+                    <td>{c.municipality}</td><td className="hidden 2xl:table-cell">{c.customer}</td><td><StatusBadge status={c.status} /></td><td>{c.readiness.issues[0]?.code === "open_task" ? <span className="text-sm font-medium text-warning">Komplettering återstår</span> : <DocumentProgress readiness={c.readiness} />}</td>
                     <td className="hidden xl:table-cell">{c.assignee}</td><td><Deadline day={deadlineOf(c)} /></td><td className="whitespace-nowrap text-muted">{ago(c.last_activity_at)}</td>
                   </tr>
                 ))}
@@ -107,7 +113,7 @@ export default async function CasesPage({ searchParams }: PageProps<"/cases">) {
                 <li key={c.id} className="relative py-4">
                   <div className="flex flex-wrap items-start justify-between gap-2"><Link href={`/cases/${c.id}`} className="font-semibold after:absolute after:inset-0">{c.property_designation}</Link><StatusBadge status={c.status} /></div>
                   <p className="text-sm text-muted">{c.title} · {c.municipality} · {c.case_number}</p>
-                  <div className="mt-2.5 flex items-end justify-between"><DocumentProgress readiness={c.readiness} /><Deadline day={deadlineOf(c)} /></div>
+                  <div className="mt-2.5 flex items-end justify-between">{c.readiness.issues[0]?.code === "open_task" ? <span className="text-sm font-medium text-warning">Komplettering återstår</span> : <DocumentProgress readiness={c.readiness} />}<Deadline day={deadlineOf(c)} /></div>
                 </li>
               ))}
             </ul>

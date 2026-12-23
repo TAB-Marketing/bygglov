@@ -3,7 +3,7 @@ import { buildCoverLetter, replaceAttachmentList } from "@/domain/cover-letter";
 import { attachmentFilename, classifyDocument, detectMimeType, sanitizeFilename } from "@/domain/documents";
 import { matchCase, type MatchCandidate } from "@/domain/email-matching";
 import { extractDates, extractMunicipalCaseNumber, parseMunicipalEmail } from "@/domain/email-parser";
-import { getCaseReadiness, isBlocking, type ReadinessInput } from "@/domain/readiness";
+import { getCaseReadiness, getNextRecommendedAction, getProcessSteps, isBlocking, type ReadinessInput } from "@/domain/readiness";
 import { runRuleChecks } from "@/domain/review-engine";
 import { canTransition, getAvailableTransitions } from "@/domain/state-machine";
 import { CASE_STATUSES } from "@/domain/types";
@@ -175,5 +175,22 @@ describe("ärendematchning", () => {
   });
   it("kopplar aldrig enbart på fastighet", () => {
     expect(matchCase(mail, { ...none, propertyDesignation: "Göteborg Hovås 12:34" }, cases)).toMatchObject({ caseId: null, suggestions: ["a"] });
+  });
+});
+
+describe("prioriterade åtgärder", () => {
+  it("lyfter kommunens krav framför en inaktuell granskning och behåller första inskicket", () => {
+    const status = "supplementation_required";
+    const state = getCaseReadiness({ ...ready, status, openCustomerTasks: 2, preflight: null });
+    expect(getNextRecommendedAction(status, state)).toMatchObject({ waitingOn: "customer", tab: "handlingar" });
+    const steps = getProcessSteps(status, state, "signed", true);
+    expect(steps[0]).toEqual({ label: "Ansökan inskickad", state: "done" });
+    expect(steps[2]?.state).toBe("blocked");
+  });
+  it("skiljer på väntande signatur och arbete som går att utföra", () => {
+    const pending = { ...ready, authorization: "pending" as const };
+    expect(getNextRecommendedAction("reviewing", getCaseReadiness(pending)).waitingOn).toBe("signer");
+    expect(getNextRecommendedAction("reviewing", getCaseReadiness({ ...pending, preflight: null })).tab).toBe("granskning");
+    expect(getNextRecommendedAction("reviewing", getCaseReadiness({ ...ready, preflight: { status: "processing", blockingIssues: 0, isCurrent: true } })).waitingOn).toBe("internal");
   });
 });

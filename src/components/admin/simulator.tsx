@@ -26,7 +26,7 @@ export function Simulator({ cases, initialCase }: { cases: SimCase[]; initialCas
   const chosen = cases.find((c) => c.id === caseId)!;
   const current = SCENARIOS.find((s) => s.id === scenario)!;
   const choose = (c: string, s: string) => { setCaseId(c); setScenario(s); setMail(fill(c, s)); setResult(null); };
-  const send = () => { setResult(null); run(async () => { await new Promise((r) => setTimeout(r, 900)); return simulateInbound(mail); }, { onDone: setResult }); };
+  const send = () => { setResult(null); run(() => simulateInbound(mail), { onDone: setResult }); };
   const needsNumber = !chosen.hasNumber && ["multi_supplement", "processing", "approved", "rejected"].includes(scenario);
 
   return (
@@ -34,10 +34,10 @@ export function Simulator({ cases, initialCase }: { cases: SimCase[]; initialCas
       <form className="card space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <h2 className="text-[1.0625rem] font-semibold">Kommunens mejl</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div><label htmlFor="arende" className="font-medium">Fyll i uppgifter från</label><select id="arende" value={caseId} onChange={(e) => choose(e.target.value, scenario)} className="field mt-1">{cases.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></div>
+          <div><label htmlFor="arende" className="font-medium">Fyll i uppgifter från</label><select id="arende" value={caseId} onChange={(e) => choose(e.target.value, scenario)} className="field mt-1">{cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {STATUS[c.status].label}</option>)}</select></div>
           <div><label htmlFor="scenario" className="font-medium">Scenario</label><select id="scenario" value={scenario} onChange={(e) => choose(caseId, e.target.value)} className="field mt-1">{SCENARIOS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
         </div>
-        <p className="rounded-xl bg-canvas px-4 py-3 text-sm"><span className="font-medium">Förväntat resultat: </span>{current.expects} {needsNumber && <span className="font-medium text-warning">Det valda ärendet saknar diarienummer, så mejlet kommer inte att kunna kopplas. Kör scenariot Diarienummer först.</span>}</p>
+        <p className="rounded-xl bg-canvas px-4 py-3 text-sm"><span className="font-medium">Simuleringen ändrar demodata. Förväntat resultat: </span>{current.expects} {needsNumber && <span className="font-medium text-warning">Det valda ärendet saknar diarienummer, så mejlet kommer inte att kunna kopplas. Kör scenariot Diarienummer först.</span>}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div><label htmlFor="fran" className="font-medium">Avsändare</label><input id="fran" value={mail.from} onChange={(e) => setMail({ ...mail, from: e.target.value })} className="field mt-1" /></div>
           <div><label htmlFor="till" className="font-medium">Mottagare</label><input id="till" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} className="field mt-1" /></div>

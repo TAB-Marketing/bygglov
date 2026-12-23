@@ -25,11 +25,11 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const user = await requirePortalUser();
   const db = await getDb();
   const mine = (await searchParams).visa === "mina";
-  const tasks = (await listTasks(db, { organizationId: user.organizationId })).filter((t) => !mine || t.assigned_to === user.id);
-  const members = await listMembers(db, user.organizationId);
+  const [all, members] = await Promise.all([listTasks(db, { organizationId: user.organizationId }), listMembers(db, user.organizationId)]);
+  const tasks = all.filter((t) => !mine || t.assigned_to === user.id);
   return (
     <>
-      <PageHeader title="Uppgifter" subtitle="Det som du och kollegorna behöver göra för att ärendena ska komma vidare." />
+      <PageHeader title="Uppgifter" subtitle="Kompletteringar från Byggflöde och kommunen. Övriga steg finns i ärendeöversikten." />
       <nav aria-label="Filter" className="flex gap-1.5 px-1">
         {[["Alla", "/tasks", !mine], ["Mina", "/tasks?visa=mina", mine]].map(([label, href, active]) => <Link key={String(label)} href={String(href)} aria-current={active ? "true" : undefined} className={clsx("inline-flex min-h-9 items-center rounded-full px-4 text-sm font-medium", active ? "bg-pine-900 text-white" : "bg-white hover:bg-raised")}>{label}</Link>)}
       </nav>

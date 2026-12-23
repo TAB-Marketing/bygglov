@@ -67,3 +67,10 @@
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+
+/* Ge ritningen plats på bärbara datorer. Samma meny finns i sidhuvudet. */
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .workspace:has(.review-space) { grid-template-columns: minmax(0, 1fr); }
+  .workspace:has(.review-space) > aside { display: none; }
+  .workspace:has(.review-space) header button[popovertarget="mobilmeny"] { display: inline-flex; }
+}

@@ -95,7 +95,7 @@ export async function reviewAfterTasks(db: Db, user: User, caseId: string): Prom
   }
 }
 
-export async function processPreflight(db: Db, runId: string, stepDelayMs = 800): Promise<void> {
+export async function processPreflight(db: Db, runId: string, stepDelayMs = 200): Promise<void> {
   const claimed = await db.one<{ case_id: string }>("update preflight_runs set status = 'processing', started_at = now() where id = $1 and status = 'queued' returning case_id", [runId]);
   if (!claimed) return;
   const caseId = claimed.case_id;

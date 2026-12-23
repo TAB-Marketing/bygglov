@@ -33,6 +33,11 @@ export async function getAttachments(q: Q, caseNumber: string, draftId: string):
 }
 
 /** Hämtar det aktuella utkastet. Har handlingarna ändrats sedan det skapades görs ett nytt. */
+export async function currentDraft(q: Q, state: CaseState): Promise<DraftRow | null> {
+  const draft = await q.one<DraftRow>("select * from submission_drafts where case_id = $1 and status = 'draft'", [state.case.id]);
+  return draft?.input_fingerprint === draftFingerprint(state) ? draft : null;
+}
+
 export async function ensureDraft(q: Q, caseId: string): Promise<DraftRow | null> {
   const state = await loadCaseState(q, caseId);
   if (state.case.status !== "ready_for_submission") return null;
@@ -131,6 +136,7 @@ async function begin(db: Db, user: User, draftId: string, channel: "email" | "ma
     // Dubbelklick eller omladdning: samma utkast har redan ett inskick.
     const existing = await q.one<{ id: string }>("select id from submissions where draft_id = $1 and status <> 'failed'", [draftId]);
     if (existing) return { duplicate: true as const, caseId: c.id };
+    if (c.reviewer_id && c.reviewer_id !== user.id) throw conflict("Ta granskningen innan du skickar ansökan.");
     if ((draft.channel === "email") !== (channel === "email")) throw conflict("Kommunen tar inte emot ansökan på det här sättet.");
     const state = await loadCaseState(q, c.id);
     const blockers = await getSubmissionBlockers(q, state, draft);

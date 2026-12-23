@@ -28,17 +28,18 @@ export function RunProgress({ step }: { step: string | null }) {
 export function ReviewResults({ run, results, viewHref, renderActions }: {
   run: PreflightRow & { isCurrent: boolean }; results: ResultRow[]; viewHref: (documentId: string, page: number) => string; renderActions?: (r: ResultRow) => ReactNode;
 }) {
+  const priority = (r: ResultRow) => isBlocking(r) ? 2 : ["warning", "failed", "unable_to_verify"].includes(effective(r)) ? 1 : 0;
   const blocking = results.filter(isBlocking).length;
   const passed = results.filter((r) => effective(r) === "passed").length;
   const review = results.length - blocking - passed - results.filter((r) => effective(r) === "not_applicable").length;
   const groups = [...Map.groupBy(results, (r) => (r.document_type ? DOCUMENT_LABEL[r.document_type as DocumentType] : "Ärendet"))];
   // Det som behöver göras kommer först.
-  groups.sort((a, b) => b[1].filter(isBlocking).length - a[1].filter(isBlocking).length);
+  groups.sort((a, b) => Math.max(...b[1].map(priority)) - Math.max(...a[1].map(priority)));
   return (
     <div className="space-y-5">
       {!run.isCurrent && <p className="rounded-xl bg-warning-soft px-4 py-3 font-medium text-warning">Underlaget har ändrats sedan granskningen. Resultatet nedan gäller det tidigare underlaget.</p>}
-      <div className={clsx("rounded-2xl p-5", blocking ? "bg-danger-soft" : review ? "bg-warning-soft" : "bg-success-soft")}>
-        <p className="text-lg font-semibold">{blocking ? (blocking === 1 ? "En sak måste åtgärdas" : `${blocking} saker måste åtgärdas`) : review ? "Inget som stoppar ansökan" : "Inga avvikelser"}</p>
+      <div className={clsx("rounded-2xl p-5", !run.isCurrent ? "bg-canvas" : blocking ? "bg-danger-soft" : review ? "bg-warning-soft" : "bg-success-soft")}>
+        <p className="text-lg font-semibold">{!run.isCurrent ? "Tidigare granskningsresultat" : blocking ? (blocking === 1 ? "En sak måste åtgärdas" : `${blocking} saker måste åtgärdas`) : review ? "Kontroller att se över" : "Inga avvikelser i ritningskontrollen"}</p>
         <p className="mt-1">{results.length} kontroller: {passed} godkända, {review} att se över, {blocking} blockerande.</p>
         <p className="mt-2 text-sm">{run.completed_at && formatDateTime(run.completed_at)}. Ritningsanalysen är simulerad i demon. Granskningen är ett beslutsstöd och säger inget om hur kommunen kommer att besluta.</p>
       </div>
@@ -46,13 +47,13 @@ export function ReviewResults({ run, results, viewHref, renderActions }: {
         <section key={name}>
           <h3 className="mb-1.5 font-semibold">{name}</h3>
           <ul className="divide-y divide-line rounded-xl border border-line">
-            {[...rows].sort((a, b) => Number(isBlocking(b)) - Number(isBlocking(a))).map((r) => {
+            {[...rows].sort((a, b) => priority(b) - priority(a)).map((r) => {
               const result = effective(r);
               const Icon = ICON[result];
               const tone = isBlocking(r) ? "danger" : CHECK[result].tone;
               return (
                 <li key={r.id}>
-                  <details open={isBlocking(r)} className="group">
+                  <details open={priority(r) > 0} className="group">
                     <summary className="flex min-h-11 list-none items-center gap-3 px-3.5 py-2 hover:bg-canvas [&::-webkit-details-marker]:hidden">
                       <span className={clsx("grid size-6 shrink-0 place-items-center rounded-full", { success: "bg-success-soft text-success", danger: "bg-danger text-white", warning: "bg-warning-soft text-warning", neutral: "bg-raised text-muted", info: "bg-info-soft text-info" }[tone])} aria-hidden><Icon size={14} /></span>
                       <span className="min-w-0 flex-1">{r.title}</span>

@@ -18,7 +18,7 @@ async function navCounts(user: User): Promise<Record<string, number>> {
   const db = await getDb();
   if (user.isInternal) {
     const row = await db.one<{ reviews: number; mail: number }>(
-      `select (select count(*)::int from cases where status in ('ready_for_submission','submitting','supplementation_review')) as reviews,
+      `select (select count(*)::int from cases where status in ('reviewing','ready_for_submission','submitting','supplementation_review')) as reviews,
               (select count(*)::int from email_messages where status in ('unmatched','pending_review')) as mail`);
     return { "/admin/reviews": row!.reviews, "/admin/inbox": row!.mail };
   }
@@ -33,11 +33,11 @@ export async function Shell({ user, area, children }: { user: User; area: "porta
       <Link href={area === "portal" ? "/dashboard" : "/admin"} className="mb-1 inline-flex rounded-lg px-1"><Logo name={config.appName} /></Link>
       <p className="mb-6 px-1 text-sm text-white/75">{area === "portal" ? user.organizationName : "Intern granskning"}</p>
       <Nav area={area} counts={counts} />
-      <div className="mt-auto pt-6">{config.demoMode && <DemoPanel area={area} />}</div>
+      <div className="mt-auto pt-6">{config.demoMode && <DemoPanel area={area} temporary={config.isTemporary} />}</div>
     </>
   );
   return (
-    <div className="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="workspace lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <a href="#innehall" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Hoppa till innehållet</a>
       <aside className="on-pine sticky top-0 hidden h-dvh p-3 pr-0 lg:block">
         <div className="flex h-full flex-col overflow-y-auto rounded-2xl bg-pine-950 p-4 text-white">{inner}</div>
@@ -53,9 +53,9 @@ export async function PageHeader({ title, subtitle, back }: { title: string; sub
   const user = await getUser();
   if (!user) redirect("/login");
   const db = await getDb();
-  const rows = await db.rows<{ id: string; title: string; message: string; action_url: string; read_at: Date | null; created_at: Date }>(
-    "select * from notifications where user_id = $1 order by created_at desc limit 12", [user.id]);
-  const unread = (await db.one<{ n: number }>("select count(*)::int as n from notifications where user_id = $1 and read_at is null", [user.id]))!.n;
+  const rows = await db.rows<{ unread: number; id: string; title: string; message: string; action_url: string; read_at: Date | null; created_at: Date }>(
+    "select *, (count(*) filter (where read_at is null) over ())::int as unread from notifications where user_id = $1 order by created_at desc limit 12", [user.id]);
+  const unread = rows[0]?.unread ?? 0;
   const search = user.isInternal ? { action: "/admin/reviews", extra: <input type="hidden" name="visa" value="alla" /> } : { action: "/cases", extra: null };
   return (
     <header className="card flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:rounded-[2rem] sm:px-6">
@@ -65,11 +65,11 @@ export async function PageHeader({ title, subtitle, back }: { title: string; sub
         <h1 className="text-[1.375rem] leading-tight font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
-      <form action={search.action} role="search" className="relative ml-auto hidden w-64 md:block xl:w-80">
+      {title !== "Bygglovsärenden" && <form action={search.action} role="search" className="relative ml-auto hidden w-64 md:block xl:w-80">
         {search.extra}
         <Search size={17} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" aria-hidden />
         <input type="search" name="q" aria-label="Sök ärende" placeholder="Sök fastighet, kund, nummer" className="field rounded-full pl-11 text-[0.9375rem]" />
-      </form>
+      </form>}
       <div className="ml-auto flex items-center gap-2 md:ml-0">
         <Notifications unread={unread} items={rows.map((n) => ({ id: n.id, title: n.title, message: n.message, url: n.action_url, read: Boolean(n.read_at), when: ago(n.created_at) }))} />
         <button type="button" popoverTarget="konto" className="flex min-h-11 items-center gap-2.5 rounded-full border border-line py-1 pr-3 pl-1.5 hover:bg-canvas" aria-label={`Konto: ${user.name}`}>

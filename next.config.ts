@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pdfjs-dist", "pg"],
-  outputFileTracingIncludes: { "/**": ["./supabase/migrations/*.sql", "./.db-template.tar.gz", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  outputFileTracingIncludes: { "/**": ["./supabase/migrations/*.sql", "./.db-template.tar.gz", "./.demo-template.tar.gz", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
   poweredByHeader: false,
   async headers() {
     return [

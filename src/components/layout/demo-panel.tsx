@@ -7,14 +7,14 @@ import { Dialog } from "@/components/ui/dialog";
 import { button } from "@/components/ui/primitives";
 import { useAction } from "@/components/use-action";
 
-export function DemoPanel({ area }: { area: "portal" | "admin" }) {
+export function DemoPanel({ area, temporary }: { temporary: boolean; area: "portal" | "admin" }) {
   const [open, setOpen] = useState(false);
   const { run, pending } = useAction();
   const other = area === "portal" ? { email: "lina@byggflode.example", label: "Byt till granskare" } : { email: "anna@exempelhus.example", label: "Byt till byggföretag" };
   return (
     <div className="rounded-2xl bg-pine-800 p-4 text-sm">
       <p className="text-base font-semibold text-lime">Demoläge</p>
-      <p className="mt-1 text-white/85">AI, BankID och e-post är simulerade. Inget skickas på riktigt.</p>
+      <p className="mt-1 text-white/85">AI, BankID och e-post simuleras. {temporary && "Ändringar kan försvinna."}</p>
       <form action={signIn} className="mt-3">
         <input type="hidden" name="email" value={other.email} />
         <button className={button("primary", "sm", "w-full rounded-xl")}><ArrowLeftRight size={16} aria-hidden />{other.label}</button>

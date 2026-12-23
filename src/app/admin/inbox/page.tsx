@@ -29,7 +29,7 @@ export default async function AdminInbox({ searchParams }: PageProps<"/admin/inb
   const emails = all.filter(FOLDERS[folder]!.test);
   const active = emails.find((e) => e.id === mejl) ?? emails[0];
   const open = active && FOLDERS.hantera!.test(active);
-  const cases = open && !active.case_id ? await db.rows<{ id: string; label: string }>("select c.id, c.property_designation || ' · ' || c.case_number || ' · ' || m.name as label from cases c join municipalities m on m.id = c.municipality_id where c.submitted_at is not null and c.status not in ('submitting','archived') order by c.property_designation") : [];
+  const cases = open && !active.case_id ? await db.rows<{ id: string; label: string }>("select c.id, c.property_designation || ' · ' || c.case_number || ' · ' || m.name || ' · ' || o.name || coalesce(' · ' || c.municipal_case_number, '') as label from cases c join organizations o on o.id = c.organization_id join municipalities m on m.id = c.municipality_id where c.submitted_at is not null and c.status not in ('submitting','archived') order by c.property_designation") : [];
   const property = active?.result?.propertyDesignation;
   const kind = active?.result?.classification;
   return (

@@ -34,23 +34,23 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
   const user = await requirePortalUser();
   const db = await getDb();
   const { caseId } = await params;
-  await getCaseFor(db, user, caseId).catch((e: unknown) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
+  const authorized = await getCaseFor(db, user, caseId).catch((e: unknown) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
   const query = await searchParams;
   const tab = typeof query.flik === "string" && query.flik in TABS ? (query.flik as keyof typeof TABS) : "oversikt";
 
   // Frågorna är oberoende och ställs samtidigt, så att sidan bara väntar på den långsammaste.
   const [state, info, documents, allTasks, emails] = await Promise.all([
-    loadCaseState(db, caseId),
+    loadCaseState(db, authorized),
     db.one<{ municipality: string; method: SubmissionMethod; municipality_email: string | null; customer: string; customer_email: string; customer_phone: string | null; assignee: string | null }>(
       `select m.name as municipality, m.submission_method as method, m.building_permit_email as municipality_email, cu.first_name || ' ' || cu.last_name as customer, cu.email as customer_email, cu.phone as customer_phone, p.first_name || ' ' || p.last_name as assignee
          from cases c join municipalities m on m.id = c.municipality_id join customers cu on cu.id = c.customer_id left join profiles p on p.id = c.assigned_to where c.id = $1`, [caseId]).then((row) => row!),
-    db.rows<DocumentRow & { uploader: string | null }>(
-      "select d.*, p.first_name || ' ' || p.last_name as uploader from documents d left join profiles p on p.id = d.uploaded_by where case_id = $1 and deleted_at is null order by d.version desc, d.created_at", [caseId]),
+    tab === "handlingar" || typeof query.dok === "string" ? db.rows<DocumentRow & { uploader: string | null }>(
+      "select d.*, p.first_name || ' ' || p.last_name as uploader from documents d left join profiles p on p.id = d.uploaded_by where case_id = $1 and deleted_at is null order by d.version desc, d.created_at", [caseId]) : [],
     listTasks(db, { caseId }),
-    listEmails(db, { caseId, internal: false }),
+    tab === "kommunikation" || tab === "oversikt" ? listEmails(db, { caseId, internal: false, limit: tab === "oversikt" ? 1 : 300 }) : [],
   ]);
   const { case: c, readiness, authorization, preflight } = state;
-  const results = preflight ? await listResults(db, preflight.id) : [];
+  const results = preflight && (tab === "oversikt" || tab === "granskning") ? await listResults(db, preflight.id) : [];
   const tasks = allTasks.filter((t) => t.status !== "completed");
   const running = preflight?.status === "queued" || preflight?.status === "processing";
   const canEdit = user.role !== "viewer";
@@ -78,7 +78,7 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
           <Deadline day={deadline} />
           <span className="text-sm text-muted sm:ml-auto">Uppdaterat {ago(c.last_activity_at)}</span>
         </div>
-        {c.status !== "withdrawn" && c.status !== "archived" && <ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null)} />}
+        {c.status !== "withdrawn" && c.status !== "archived" && <ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null, Boolean(c.submitted_at))} />}
       </section>
       <nav aria-label="Ärendets delar" className="flex gap-1 overflow-x-auto px-1 pb-1">
         {Object.entries(TABS).map(([key, label]) => (
@@ -88,6 +88,15 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
         ))}
       </nav>
 
+      {tasks.length > 0 && tab !== "handlingar" && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-warning-soft p-4">
+          <div className="min-w-0 flex-1 basis-52">
+            <h2 className="font-semibold">{tasks.length === 1 ? "En komplettering återstår" : `${tasks.length} kompletteringar återstår`}</h2>
+            <p className="mt-1 text-sm">{tasks[0]!.title}{tasks.length > 1 && ` och ${tasks.length - 1} till`}</p>
+          </div>
+          <Link className={button("primary", "sm")} href={href("handlingar")}>Visa kompletteringar</Link>
+        </section>
+      )}
       {tab === "oversikt" && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="space-y-4">
@@ -95,14 +104,16 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
               <h2 className="text-xl font-semibold">{next.title}</h2>
               {readiness.issues.length > 0 && next.waitingOn === "customer" && c.status !== "rejected" ? (
                 <ul className="mt-4 space-y-2">
-                  {readiness.issues.map((i, n) => (
+                  {readiness.issues.filter((i) => !i.waiting).map((i, n) => (
                     <li key={i.title} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/8 py-2 pr-2 pl-4">
                       <span>{i.title}</span>
                       {issueTab[i.code] && <Link href={href(issueTab[i.code]!)} className={button(n === 0 ? "primary" : "ghost", "sm", n === 0 ? "" : "text-white hover:bg-white/15")} aria-label={`Öppna: ${i.title}`}>Öppna<ArrowRight size={15} aria-hidden /></Link>}
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-1.5 max-w-prose">{next.description}</p>}
+              ) : <div className="mt-1.5 max-w-prose"><p>{next.description}</p>
+                {next.tab && <Link className={button("outline", "sm", "mt-3")} href={href(next.tab)}>Visa fullmakt</Link>}
+              </div>}
             </section>
             <Card title="Handlingar" action={<Link href={href("handlingar")} className={button("ghost", "sm")}>Visa alla</Link>}>
               <ul className="grid gap-x-6 sm:grid-cols-2">
@@ -137,7 +148,7 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
         <Card title="AI-granskning" action={canEditDocs && !running && preflight && <PreflightButton caseId={caseId} again />}>
           {running ? <RunProgress step={preflight.step} /> : preflight?.status === "failed" ? <p className="rounded-xl bg-danger-soft px-4 py-3 text-danger">{preflight.error_message} Inget resultat har sparats. Försök igen.</p>
             : preflight ? <ReviewResults run={preflight} results={results} viewHref={(id, page) => href("granskning", `&dok=${id}&sida=${page}`)} />
-            : <Empty title="Handlingarna är inte granskade"><p className="mb-4">Vi kontrollerar att alla handlingar finns och letar efter sådant som brukar leda till komplettering.</p>{canEditDocs && <PreflightButton caseId={caseId} again={false} disabled={documents.length === 0} />}{documents.length === 0 && <p className="mt-2 text-sm">Ladda upp minst en handling först.</p>}</Empty>}
+            : <Empty title="Handlingarna är inte granskade"><p className="mb-4">Vi kontrollerar att alla handlingar finns och letar efter sådant som brukar leda till komplettering.</p>{canEditDocs && <PreflightButton caseId={caseId} again={false} disabled={state.documents.length === 0} />}{state.documents.length === 0 && <p className="mt-2 text-sm">Ladda upp minst en handling först.</p>}</Empty>}
         </Card>
       )}
 

@@ -33,6 +33,7 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
   const [removing, setRemoving] = useState<DocView | null>(null);
   const [versions, setVersions] = useState<string | null>(null);
 
+  const batch = useRef({ active: 0, changed: false });
   const send = (file: File, to: Target) => {
     const key = crypto.randomUUID();
     const patch = (change: Partial<Upload>) => setUploads((all) => all.map((u) => (u.key === key ? { ...u, ...change } : u)));
@@ -50,8 +51,15 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
     request.onerror = () => patch({ error: "Uppladdningen avbröts. Kontrollera anslutningen." });
     request.onload = () => {
       const body = request.response as { success: true; data: { type: DocumentType } } | { success: false; error: { message: string } } | null;
-      if (body?.success) { remove(); toast.success(`${file.name} är uppladdad som ${DOCUMENT_LABEL[body.data.type].toLowerCase()}`); router.refresh(); }
+      if (body?.success) { remove(); toast.success(`${file.name} är uppladdad som ${DOCUMENT_LABEL[body.data.type].toLowerCase()}`); batch.current.changed = true; }
       else patch({ error: body?.error.message ?? "Uppladdningen misslyckades." });
+    };
+    batch.current.active++;
+    request.onloadend = () => {
+      if (--batch.current.active === 0 && batch.current.changed) {
+        batch.current.changed = false;
+        router.refresh();
+      }
     };
     request.send(form);
   };

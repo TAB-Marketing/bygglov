@@ -19,11 +19,12 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/admin/re
   const { visa, q } = await searchParams;
   const views: Record<string, { label: string; test: (c: CaseListItem) => boolean }> = {
     ko: { label: "I kön", test: (c) => ["reviewing", "ready_for_submission", "submitting", "supplementation_review"].includes(c.status) },
-    redo: { label: "Redo att skickas", test: (c) => c.status === "ready_for_submission" || c.status === "submitting" },
+    redo: { label: "Redo att skickas", test: (c) => c.status === "ready_for_submission" },
     mina: { label: "Mina", test: (c) => c.reviewer_id === user.id && PREPARATION.includes(c.status) },
     otilldelade: { label: "Ej tilldelade", test: (c) => !c.reviewer_id && PREPARATION.includes(c.status) },
     avvikelser: { label: "Avvikelser", test: (c) => c.blocking > 0 },
     fullmakt: { label: "Saknar fullmakt", test: (c) => PREPARATION.includes(c.status) && c.authorization !== "signed" },
+    granska: { label: "Kompletteringar att granska", test: (c) => c.status === "supplementation_review" },
     komplettering: { label: "Kompletteringar", test: (c) => c.status === "supplementation_required" || c.status === "supplementation_review" },
     frist: { label: "Frist inom en vecka", test: (c) => c.municipal_deadline !== null && daysUntil(c.municipal_deadline) <= 7 },
     alla: { label: "Alla ärenden", test: () => true },
@@ -32,7 +33,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/admin/re
   const needle = typeof q === "string" ? q.toLowerCase().trim() : "";
   const rows = all.filter(views[view]!.test).filter((c) => !needle || [c.property_designation, c.title, c.case_number, c.customer, c.organization, c.municipality, c.municipal_case_number].some((v) => v?.toLowerCase().includes(needle)))
     .sort((a, b) => a.last_activity_at.getTime() - b.last_activity_at.getTime());
-  const result = (c: CaseListItem) => c.preflightResult === "blocked" && c.blocking > 0 ? <Badge tone="danger">{c.blocking === 1 ? "1 avvikelse" : `${c.blocking} avvikelser`}</Badge> : c.preflightResult ? <Badge tone="success">Inget blockerar</Badge> : <span className="text-muted">Ej aktuell</span>;
+  const result = (c: CaseListItem) => c.preflightResult === "blocked" && c.blocking > 0 ? <Badge tone="danger">{c.blocking === 1 ? "1 avvikelse" : `${c.blocking} avvikelser`}</Badge> : c.preflightResult ? <Badge tone="success">Inga AI-hinder</Badge> : <span className="text-muted">Ej aktuell</span>;
   return (
     <>
       <PageHeader title="Granskningskö" subtitle={needle ? `Sökning på "${needle}" i alla ärenden` : "Ärenden som har väntat längst visas först."} />
