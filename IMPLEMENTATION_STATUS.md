@@ -6,6 +6,7 @@ Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 |---|---|---|
 | Dashboard, ärendelista, nytt ärende | Klar | Alla siffror räknas fram ur databasen |
 | Dokument och versioner | Klar | Filtypen avgörs av innehållet, inte filändelsen |
+| Demohandlingar | Klar | Elva handlingstyper ritas som PDF. Alla ritningar i ett ärende visar samma påhittade hus. Kan hämtas som ZIP |
 | Fullmakt | Klar, simulerad | Engångslänk som går ut, PDF skapas. Ingen riktig BankID |
 | Granskning före inskick | Delvis simulerad | Regler och PDF-text är på riktigt. Ritningsanalysen styrs av filnamnet |
 | Intern granskning och inskick | Klar, simulerat utskick | E-post och manuell registrering för e-tjänst |
@@ -31,7 +32,7 @@ Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 
 | Kontroll | Omfattning |
 |---|---|
-| Enhets- och flödestester | 69: statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall, ändrade och återkallade ärenden, mejl mitt i en komplettering |
+| Enhets- och flödestester | 75: demohandlingar, statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall, ändrade och återkallade ärenden, mejl mitt i en komplettering |
 | Webbläsartester | 5: flöde A–G i följd, isolering (H), felfall (I), misslyckat utskick, mobil bredd |
 | Visuell kontroll | De viktigaste sidorna på 1440, 768 och 390 px, utvalda sidor på 1280 px |
 

@@ -22,6 +22,8 @@
 
 *"Vad kostar det er när kommunen hittar det här efter tre veckor?"*
 
+**Vill du visa uppladdning med egna filer?** Klicka på **Hämta demofiler** under Handlingar före mötet och packa upp ZIP-filen. Den innehåller ritningar för just det ärendet. Mappen *Handlingar med fel* har en situationsplan utan norrpil och en otydlig fasadritning. Behåll filnamnen, eftersom den simulerade granskningen styrs av dem.
+
 ## 3. Fullmakten (45 sekunder)
 
 1. Öppna **Fullmakt** och klicka på **Skicka fullmakt för signering**.

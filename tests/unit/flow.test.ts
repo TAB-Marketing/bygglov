@@ -422,3 +422,24 @@ describe("när allt inte går som planerat", () => {
     expect(await status(id)).toBe("under_municipal_review");
   });
 });
+
+describe("demofiler", () => {
+  it("innehåller en komplett ansökan och varianter med fel", async () => {
+    const { exampleFiles } = await import("@/demo/examples");
+    const id = await newCase("Filby 2:4");
+    const files = await exampleFiles(db, (await loadCaseState(db, id)).case);
+    const upload = (path: string, replaces?: string) => uploadDocument(db, who("Anna"), { caseId: id, filename: path.split("/")[1]!, bytes: files[path]!, replaces });
+    const paths = Object.keys(files);
+    const flawed = paths.find((p) => p.includes("utan_norrpil"))!;
+    const uploaded = [];
+    for (const p of paths.filter((q) => q.startsWith("Korrekta") && !q.includes("situationsplan"))) uploaded.push((await upload(p)).type);
+    expect(uploaded).toEqual(expect.arrayContaining(REQUIRED.filter((t) => t !== "site_plan")));
+    const bad = await upload(flawed);
+    await sign(id);
+    await review(id);
+    expect(await status(id)).not.toBe("ready_for_submission");
+    await upload(paths.find((p) => p.startsWith("Korrekta") && p.includes("situationsplan"))!, bad.id);
+    await review(id);
+    expect(await status(id)).toBe("ready_for_submission");
+  });
+});

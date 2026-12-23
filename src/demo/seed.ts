@@ -14,6 +14,7 @@ import { storeDocument } from "@/services/documents";
 import { recordOutbound } from "@/services/emails";
 import { engineInput, evaluate, saveResults } from "@/services/preflight";
 import { authorizationPdf, decisionPdf, drawing } from "./drawings";
+import { exampleFilename } from "./examples";
 import { DEMO_REQUIREMENTS } from "./requirements";
 import { scenarioById, type ScenarioContext } from "./scenarios";
 
@@ -175,14 +176,19 @@ async function seedCase(q: Q, s: Spec, number: string, index: number): Promise<v
   if (level === 0) return;
 
   // 1. Handlingar
-  const fileBase = s.property.toLowerCase().replace(/[^a-zåäö0-9]+/g, "_");
   const required = DEMO_REQUIREMENTS[s.type].filter((r) => r.required || level >= 3).map((r) => r.type);
+  // Bara avgjorda ärenden får hela uppsättningen, eftersom varje fil gör den första starten långsammare.
+  if (level === 7 && s.type !== "facade_change") required.push("land_section", "technical_description", "control_plan");
   const types = s.stage === "missing" ? required.slice(0, 2) : required;
   const addDoc = async (type: DocumentType, when: Date, o: { groupId?: string; version?: number } = {}) => {
     const flawed = type === "site_plan" && (s.stage === "deviation" || s.stage === "customer_action") && index % 2 === 0;
     const unclear = type === "section_drawing" && s.stage === "deviation" && index % 2 === 1 || (s.stage === "customer_action" && index % 2 === 1 && type === "facade_drawing");
-    const pdf = await drawing({ type, property: s.property, project: s.title, seed: index, variant: flawed ? "no_north_arrow" : unclear ? "unclear" : "ok" });
-    const filename = `${DOCUMENT_LABEL[type].toLowerCase().replace(/ /g, "_")}_${fileBase}${flawed ? "_utan_norrpil" : unclear ? "_otydlig" : ""}.pdf`;
+    const variant = flawed ? "no_north_arrow" : unclear ? "unclear" : "ok";
+    const pdf = await drawing({
+      type, property: s.property, project: s.title, projectType: s.type, variant, version: o.version, date: toDay(when), address: `${s.address}, ${s.city}`,
+      municipality: s.municipality, customer: customerName, organization: organization.name,
+    });
+    const filename = exampleFilename(type, s.property, variant);
     const documentId = await storeDocument(q, { organizationId, caseId: c.id, type, filename, bytes: pdf.bytes, text: pdf.text, mimeType: "application/pdf", source: "customer_upload", uploadedBy: manager, createdAt: when, ...o });
     return { id: documentId, type, filename, checksum: sha256(pdf.bytes) };
   };

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CloudUpload, Eye, FileText, History, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
+import { CloudUpload, Download, Eye, FileText, History, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { toast } from "sonner";
@@ -92,6 +92,7 @@ export function DocumentsPanel({ caseId, documents, requirements, tasks, canEdit
           className={clsx("card flex flex-wrap items-center gap-4 border-2 border-dashed p-5 transition-colors", dragging ? "border-pine-700 bg-pine-100" : "border-[#b9c5c1]")}>
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-pine-100 text-pine-800"><CloudUpload size={24} strokeWidth={1.8} aria-hidden /></span>
           <div className="min-w-0 basis-52 grow"><p className="font-semibold">Dra hit dina handlingar</p><p className="text-sm text-muted">PDF, PNG eller JPG, högst {maxSizeMb} MB per fil. Typen känns igen från filnamnet.</p></div>
+          {demo && <a href={`/api/cases/${caseId}/demo-files`} download className={button("outline")} title="Ritningar och handlingar för det här ärendet, i en ZIP-fil"><Download size={17} aria-hidden />Hämta demofiler</a>}
           <button type="button" className={button("primary")} onClick={() => pick({})}><Upload size={17} aria-hidden />Välj filer</button>
         </div>
       )}

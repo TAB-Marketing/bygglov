@@ -62,6 +62,10 @@ test("från nytt ärende till beviljat bygglov", async ({ page, browser }) => {
     await expect(page.locator("dialog canvas")).toBeVisible();
     await page.keyboard.press("Escape");
 
+    const download = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Hämta demofiler" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^Demofiler .*\.zip$/);
+
     await page.getByRole("button", { name: "Exempel med fel" }).click();
     await expect(page.getByRole("heading", { name: "Uppladdade handlingar (3)" })).toBeVisible();
     await page.getByRole("button", { name: "Lägg till alla som exempel" }).click();
