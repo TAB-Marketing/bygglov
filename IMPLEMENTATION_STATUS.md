@@ -32,8 +32,8 @@ Uppdaterad 2026-12-23. **Klar** betyder byggd och testad i demoläge.
 
 | Kontroll | Omfattning |
 |---|---|
-| Enhets- och flödestester | 76: demohandlingar, statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall, ändrade och återkallade ärenden, mejl mitt i en komplettering |
-| Webbläsartester | 5: flöde A–G i följd, isolering (H), felfall (I), misslyckat utskick, mobil bredd |
+| Enhets- och flödestester | 78: demohandlingar, statusregler, krav, filer, mejltolkning, isolering, behörighet, dubbletter, felfall, ändrade och återkallade ärenden, mejl mitt i en komplettering |
+| Webbläsartester | 8: kompletteringar först, sökning bland kommuner, rätt ärende vid klick i listan, flöde A–G i följd, isolering (H), felfall (I), misslyckat utskick, mobil bredd |
 | Visuell kontroll | De viktigaste sidorna på 1440, 768 och 390 px, utvalda sidor på 1280 px |
 
 Inte testat: Supabase, andra webbläsare än Chrome, skärmläsare, prestanda med många ärenden och verkliga ritningar eller kommunmejl.
