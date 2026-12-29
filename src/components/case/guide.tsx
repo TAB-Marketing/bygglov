@@ -14,9 +14,10 @@ export function Guide({ state, tasks, tab, editable, demo, customer }: {
   const next = getNextRecommendedAction(c.status, readiness);
   const issue = readiness.issues[0]?.code;
   const missing = readiness.requiredDocuments.filter((item) => !item.present).length;
-  const href = (dest: string) => `/cases/${c.id}?flik=${dest}`;
-  const link = (dest: string, label: string) => dest !== tab &&
-    <Link href={href(dest)} className={button("dark")}>{label}<ArrowRight size={16} aria-hidden /></Link>;
+  const canTrySigning = demo && editable;
+  const href = (dest: string, doc?: string) => `/cases/${c.id}?flik=${dest}${doc ? `&dok=${doc}` : ""}`;
+  const link = (dest: string, label: string, doc?: string) => (dest !== tab || !!doc) &&
+    <Link href={href(dest, doc)} className={button("dark")}>{label}<ArrowRight size={16} aria-hidden /></Link>;
   let owner = { customer: "Byggföretaget", internal: "Byggflöde", municipality: "Kommunen", signer: "Slutkunden", none: "Avslutat" }[next.waitingOn];
   let title = next.title;
   let detail = next.description;
@@ -24,10 +25,18 @@ export function Guide({ state, tasks, tab, editable, demo, customer }: {
   if (tab === "fullmakt" && authorization?.status === "pending" && !tasks.length && !c.submitted_at) {
     owner = "Slutkunden";
     title = "Fullmakten är skickad";
-    detail = "Öppna signeringen nedan för att prova som slutkund. Gå sedan tillbaka till ärendet.";
+    detail = canTrySigning
+      ? "Öppna signeringen nedan för att prova som slutkund. Gå sedan tillbaka till ärendet."
+      : `Väntar på att ${customer} ska skriva under fullmakten.`;
   } else if (c.status === "approved" || c.status === "rejected") {
     owner = "Beslut";
-    action = link("kommunikation", "Läs kommunens svar");
+    const decision = state.documents.filter((d) => d.document_type === "municipal_decision" && d.source === "municipality").at(-1);
+    if (c.status === "rejected" && decision) {
+      action = link("handlingar", "Läs beslutet", decision.id);
+    } else {
+      if (c.status === "rejected") detail = "Beslutshandlingen saknas. Läs kommunens svar under Kommunikation.";
+      action = link("kommunikation", "Läs kommunens svar");
+    }
   } else if (c.status === "ready_for_submission") {
     title = c.submitted_at ? "Kompletteringen är klar för slutkontroll" : "Underlaget är klart för slutkontroll";
     detail = "Granskaren kontrollerar bilagorna och godkänner inskicket. Du kan följa ärendet här.";
@@ -46,8 +55,13 @@ export function Guide({ state, tasks, tab, editable, demo, customer }: {
     } else if (issue === "authorization") {
       const sent = authorization?.status === "pending";
       title = sent ? `Väntar på ${customer}` : "Be om fullmakt";
-      detail = sent ? "Slutkunden behöver skriva under. I demon kan du prova signeringen själv." : `${customer} behöver ge företaget rätt att sköta ärendet. Kontrollera mottagaren innan du skickar.`;
-      action = link("fullmakt", sent ? "Visa signering" : "Gå till fullmakten");
+      if (sent) {
+        detail = canTrySigning ? "Slutkunden behöver skriva under. I demon kan du prova signeringen själv." : next.description;
+        action = link("fullmakt", canTrySigning ? "Visa signering" : "Visa fullmakt");
+      } else {
+        detail = `${customer} behöver ge företaget rätt att sköta ärendet. Kontrollera mottagaren innan du skickar.`;
+        action = link("fullmakt", "Gå till fullmakten");
+      }
     } else if (issue === "preflight") {
       title = preflight ? "Kontrollera handlingarna igen" : "Kontrollera ritningarna";
       detail = "Granskningen letar efter fel och saknade uppgifter. Du får se resultatet innan ärendet går vidare.";
