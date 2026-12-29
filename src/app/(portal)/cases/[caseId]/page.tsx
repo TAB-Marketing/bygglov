@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight } from "lucide-react";
+import { Guide } from "@/components/case/guide";
 import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
@@ -16,7 +16,7 @@ import { MailList, MailView } from "@/components/mail";
 import { Badge, button, Card, Empty, Facts } from "@/components/ui/primitives";
 import { getDb } from "@/db/client";
 import { AUTHORIZATION, CHANNEL, DOCUMENT_LABEL, projectTypeLabel } from "@/domain/labels";
-import { getNextRecommendedAction, getProcessSteps, isBlocking } from "@/domain/readiness";
+import { getProcessSteps, isBlocking } from "@/domain/readiness";
 import { canEditDocuments, canTransition, CLOSED, isWithMunicipality } from "@/domain/state-machine";
 import type { SubmissionMethod } from "@/domain/types";
 import { config } from "@/lib/config";
@@ -55,12 +55,11 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
   const running = preflight?.status === "queued" || preflight?.status === "processing";
   const canEdit = user.role !== "viewer";
   const canEditDocs = canEdit && canEditDocuments(c.status);
-  const next = getNextRecommendedAction(c.status, readiness);
+
   const deadline = c.municipal_deadline ?? tasks[0]?.due_date ?? null;
   const base = `/cases/${caseId}`;
   const href = (t: string, extra = "") => `${base}?flik=${t}${extra}`;
   const viewing = typeof query.dok === "string" ? documents.find((d) => d.id === query.dok) : undefined;
-  const issueTab: Record<string, string> = { missing_document: "handlingar", open_task: "handlingar", authorization: "fullmakt", preflight: "granskning", deviation: "granskning" };
   const blocking = results.filter(isBlocking);
 
   const docViews: DocView[] = documents.map((d) => ({
@@ -71,50 +70,28 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
   return (
     <>
       <PageHeader title={c.property_designation} subtitle={`${c.title} · ${c.case_number} · ${info.municipality}`} back={{ href: "/cases", label: "Bygglovsärenden" }} />
-      <section className="card p-5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 not-last:mb-5">
+      <Guide state={state} tasks={tasks} tab={tab} editable={canEdit} demo={config.demoMode} customer={info.customer} />
+      <section className="card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 not-last:mb-2">
           <StatusBadge status={c.status} />
+          {c.submitted_at && <span className="text-sm">Ansökan inskickad {formatDate(c.submitted_at)}</span>}
           {c.municipal_case_number && <span className="text-sm">Diarienummer <span className="font-semibold">{c.municipal_case_number}</span></span>}
           <Deadline day={deadline} />
           <span className="text-sm text-muted sm:ml-auto">Uppdaterat {ago(c.last_activity_at)}</span>
         </div>
-        {c.status !== "withdrawn" && c.status !== "archived" && <ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null, Boolean(c.submitted_at))} />}
+        {c.status !== "withdrawn" && c.status !== "archived" && <details><summary className="mb-1 text-sm font-medium text-pine-700">Visa hela processen</summary><ProcessBar steps={getProcessSteps(c.status, readiness, authorization?.status ?? null, Boolean(c.submitted_at))} /></details>}
       </section>
-      <nav aria-label="Ärendets delar" className="flex gap-1 overflow-x-auto px-1 pb-1">
+      <nav aria-label="Ärendets delar" className="flex flex-wrap gap-1 px-1">
         {Object.entries(TABS).map(([key, label]) => (
-          <Link key={key} href={key === "oversikt" ? base : href(key)} scroll={false} aria-current={tab === key ? "page" : undefined} className={clsx("inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 font-medium whitespace-nowrap", tab === key ? "bg-pine-900 text-white" : "hover:bg-white")}>
+          <Link key={key} href={key === "oversikt" ? base : href(key)} scroll={false} aria-current={tab === key ? "page" : undefined} className={clsx("inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap", tab === key ? "bg-pine-900 text-white" : "hover:bg-white")}>
             {label}{key === "handlingar" && tasks.length > 0 && <span className="rounded-full bg-danger px-1.5 text-xs leading-5 font-semibold text-white">{tasks.length}</span>}
           </Link>
         ))}
       </nav>
 
-      {tasks.length > 0 && tab !== "handlingar" && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-warning-soft p-4">
-          <div className="min-w-0 flex-1 basis-52">
-            <h2 className="font-semibold">{tasks.length === 1 ? "En komplettering återstår" : `${tasks.length} kompletteringar återstår`}</h2>
-            <p className="mt-1 text-sm">{tasks[0]!.title}{tasks.length > 1 && ` och ${tasks.length - 1} till`}</p>
-          </div>
-          <Link className={button("primary", "sm")} href={href("handlingar")}>Visa kompletteringar</Link>
-        </section>
-      )}
       {tab === "oversikt" && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="space-y-4">
-            <section className={clsx("on-pine rounded-[14px] p-6", next.waitingOn === "customer" ? "bg-pine-900 text-white" : "bg-pine-100")}>
-              <h2 className="text-xl font-semibold">{next.title}</h2>
-              {readiness.issues.length > 0 && next.waitingOn === "customer" && c.status !== "rejected" ? (
-                <ul className="mt-4 space-y-2">
-                  {readiness.issues.filter((i) => !i.waiting).map((i, n) => (
-                    <li key={i.title} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/8 py-2 pr-2 pl-4">
-                      <span>{i.title}</span>
-                      {issueTab[i.code] && <Link href={href(issueTab[i.code]!)} className={button(n === 0 ? "primary" : "ghost", "sm", n === 0 ? "" : "text-white hover:bg-white/15")} aria-label={`Öppna: ${i.title}`}>Öppna<ArrowRight size={15} aria-hidden /></Link>}
-                    </li>
-                  ))}
-                </ul>
-              ) : <div className="mt-1.5 max-w-prose"><p>{next.description}</p>
-                {next.tab && <Link className={button("outline", "sm", "mt-3")} href={href(next.tab)}>Visa fullmakt</Link>}
-              </div>}
-            </section>
             <Card title="Handlingar" action={<Link href={href("handlingar")} className={button("ghost", "sm")}>Visa alla</Link>}>
               <ul className="grid gap-x-6 sm:grid-cols-2">
                 {readiness.requiredDocuments.map((d) => <li key={d.type} className="flex items-center justify-between gap-2 border-b border-line py-2.5"><span>{DOCUMENT_LABEL[d.type]}</span>{d.present ? <Badge tone="success">Uppladdad</Badge> : <Badge tone="warning">Saknas</Badge>}</li>)}
@@ -155,8 +132,9 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
       {tab === "fullmakt" && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <Card title="Fullmakt" action={authorization && <Badge tone={AUTHORIZATION[authorization.status].tone}>{AUTHORIZATION[authorization.status].label}</Badge>}>
-            {authorization ? <div className="max-w-prose rounded-xl bg-canvas p-5 whitespace-pre-line">{authorization.authorization_text}</div> : <Empty title="Ingen fullmakt är skickad">{info.customer} behöver ge er fullmakt innan ansökan kan skickas. Länken skickas till {info.customer_email}.</Empty>}
-            {canEdit && !CLOSED.includes(c.status) && <div className="mt-5"><AuthorizationActions caseId={caseId} status={authorization?.status ?? null} demo={config.demoMode} /></div>}
+            <p className="mb-3 text-sm">Mottagare · <strong>{info.customer}</strong> · {info.customer_email}</p>
+            {canEdit && !CLOSED.includes(c.status) && <div className="mb-5"><AuthorizationActions caseId={caseId} status={authorization?.status ?? null} demo={config.demoMode} /></div>}
+            {authorization ? <div className="max-w-prose rounded-xl bg-canvas p-5 whitespace-pre-line">{authorization.authorization_text}</div> : null}
             <p className="mt-5 text-sm text-muted">Signeringen är simulerad och ger ingen giltig fullmakt. Texten är ett exempel som en jurist behöver granska före skarp användning.</p>
           </Card>
           {authorization && <Card title="Detaljer"><Facts items={[["Slutkund", info.customer], ["E-post", info.customer_email], ["Får företräda", user.organizationName], ["Omfattning", authorization.scope], ["Skickad", formatDateTime(authorization.requested_at)], ["Signerad", authorization.signed_at && formatDateTime(authorization.signed_at)], ["Gäller till", authorization.expires_at && formatDate(authorization.expires_at)], ["Dokument", authorization.signed_document_id && authorization.status === "signed" && <Link href={href("fullmakt", `&dok=${authorization.signed_document_id}`)} scroll={false} className="underline underline-offset-4">Visa fullmakten</Link>]]} /></Card>}
@@ -167,7 +145,7 @@ export default async function CasePage({ params, searchParams }: PageProps<"/cas
         <div className="card p-4">
           {emails.length === 0 ? <Empty title="Inga mejl ännu">Mejl till slutkunden och kommunen samlas här.</Empty> : (() => {
             const active = emails.find((e) => e.id === query.mejl) ?? emails[0]!;
-            return <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]"><MailList emails={emails} activeId={active.id} href={(id) => href("kommunikation", `&mejl=${id}`)} /><div className="min-w-0 p-3"><MailView email={active} caseHref={null} /></div></div>;
+            return <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]"><div className="max-h-60 overflow-y-auto lg:max-h-[65dvh]"><MailList emails={emails} activeId={active.id} href={(id) => href("kommunikation", `&mejl=${id}`)} /></div><div className="min-w-0 p-3"><MailView email={active} caseHref={null} /></div></div>;
           })()}
         </div>
       )}

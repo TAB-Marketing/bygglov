@@ -16,7 +16,7 @@ import { assertInternal, requireUser, signInAs, signOut, type User } from "@/lib
 import type { Db } from "@/db/client";
 import * as authorizations from "@/services/authorizations";
 import * as cases from "@/services/cases";
-import { getCaseFor } from "@/services/case-state";
+import { getCaseFor, loadCaseState } from "@/services/case-state";
 import * as documents from "@/services/documents";
 import * as inbound from "@/services/inbound";
 import * as preflight from "@/services/preflight";
@@ -56,6 +56,22 @@ export async function resetDemoData() {
 }
 
 /** Skapar en exempelritning med ärendets uppgifter, så att demon går att köra utan egna filer. */
+export async function uploadMissingExamples(caseId: string) {
+  return withUser(async (db, user) => {
+    assertDemoMode();
+    const c = await getCaseFor(db, user, uuid.parse(caseId));
+    const { readiness } = await loadCaseState(db, c);
+    const details = await exampleDetails(db, c);
+    const missing = new Set(readiness.requiredDocuments.filter((r) => !r.present).map((r) => r.type));
+    for (const type of missing) {
+      const pdf = await drawing({ ...details, type, variant: "ok", version: 1 });
+      const filename = exampleFilename(type, c.property_designation, "ok");
+      await documents.uploadDocument(db, user, { caseId: c.id, type, filename, bytes: pdf.bytes });
+    }
+    return null;
+  });
+}
+
 export async function uploadExample(input: { caseId: string; type: DocumentType; flawed?: boolean; replaces?: string; taskId?: string }) {
   return withUser(async (db, user) => {
     assertDemoMode();
@@ -167,3 +183,21 @@ export const approveInterpretation = async (emailId: string, edits: z.input<type
   withUser((db, user) => inbound.approveInterpretation(db, user, uuid.parse(emailId), interpretation.parse(edits)));
 export const linkEmail = async (emailId: string, caseId: string) => withUser(async (db, user) => { await inbound.linkEmail(db, user, uuid.parse(emailId), uuid.parse(caseId)); return null; });
 export const dismissEmail = async (emailId: string) => withUser(async (db, user) => { await inbound.dismissEmail(db, user, uuid.parse(emailId)); return null; });
+
+/** Byt perspektiv i demon utan att tappa bort ärendet. Ingen fri returadress eller kontoadress från klienten. */
+export async function switchDemoCase(caseId: string) {
+  assertDemoMode();
+  const user = await requireUser();
+  const db = await getDb();
+  const c = await getCaseFor(db, user, uuid.parse(caseId));
+  if (user.isInternal) {
+    const owner = await db.one<{ email: string }>(
+      "select p.email from organization_members m join profiles p on p.id=m.user_id where m.organization_id=$1 and m.role='owner' order by m.created_at limit 1", [c.organization_id]);
+    if (!owner) redirect("/login");
+    await signInAs(owner.email);
+    redirect(`/cases/${c.id}${["supplementation_required", "customer_action_required"].includes(c.status) ? "?flik=handlingar" : ""}`);
+  }
+  if (user.role === "viewer") redirect(`/cases/${c.id}`);
+  await signInAs("lina@byggflode.example");
+  redirect(`/admin/reviews/${c.id}`);
+}

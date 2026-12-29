@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   const choices = [
-    { email: "anna@exempelhus.example", title: "Byggföretaget", text: "Anna Lindberg på Exempelhus Sverige AB", icon: HardHat },
-    { email: "lina@byggflode.example", title: "Intern granskning", text: `Lina Berg på ${config.appName}`, icon: ClipboardCheck },
+    { email: "anna@exempelhus.example", title: "Starta som byggföretag", text: "Skapa ärenden och lägg till ritningar som Anna Lindberg", icon: HardHat },
+    { email: "lina@byggflode.example", title: "Öppna granskningskön", text: "Kontrollera underlag och simulera inskick som Lina Berg", icon: ClipboardCheck },
   ];
   return (
     <main className="grid min-h-dvh p-3 lg:grid-cols-2">
@@ -28,8 +28,8 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           {config.demoMode ? (
             <>
-              <h2 className="text-2xl font-semibold">Välj hur du vill se demon</h2>
-              <p className="mt-1 mb-6 text-muted">Inget lösenord behövs. Du kan byta roll när som helst.</p>
+              <h2 className="text-2xl font-semibold">Prova ett bygglovsärende</h2>
+              <p className="mt-1 mb-6 text-muted">Börja som byggföretag. Du kan sedan följa samma ärende som granskare.</p>
               {config.isTemporary && <p className="mb-6 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning"><strong className="font-semibold">Tillfällig demo.</strong> Ändringar kan försvinna när du byter sida. Använd bara påhittade uppgifter.</p>}
               <form action={signIn} className="space-y-3">
                 {choices.map(({ email, title, text, icon: Icon }) => (

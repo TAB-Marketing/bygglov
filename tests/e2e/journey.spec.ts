@@ -20,11 +20,10 @@ test("från nytt ärende till beviljat bygglov", async ({ page, browser }) => {
     await expect(page.getByText("Ange fastighetsbeteckningen.")).toBeVisible();
     await page.getByLabel("Fastighetsbeteckning").fill(PROPERTY);
     await page.getByLabel("Kommun", { exact: true }).selectOption({ label: "Göteborg" });
-    await page.getByRole("button", { name: "Fortsätt" }).click();
     await page.getByLabel("Projektnamn").fill("Villa Provtomten");
     await page.getByLabel("Typ av åtgärd").selectOption({ label: "Nybyggnad av enbostadshus" });
+    await page.getByText("Adress, husmodell och fler uppgifter", {exact: false}).click();
     await page.getByLabel("Husmodell").fill("Villa Björk");
-    await page.getByRole("button", { name: "Fortsätt" }).click();
     await page.getByLabel("Förnamn").fill("Kim");
     await page.getByLabel("Efternamn").fill("Testsson");
     await page.getByLabel("E-postadress").fill("kim@slutkund.example");
@@ -66,6 +65,7 @@ test("från nytt ärende till beviljat bygglov", async ({ page, browser }) => {
     await page.getByRole("link", { name: "Hämta demofiler" }).click();
     expect((await download).suggestedFilename()).toMatch(/^Demofiler .*\.zip$/);
 
+    await page.locator("details").filter({ hasText: "Exempel med fel" }).locator("summary").click();
     await page.getByRole("button", { name: "Exempel med fel" }).click();
     await expect(page.getByRole("heading", { name: "Uppladdade handlingar (3)" })).toBeVisible();
     await page.getByRole("button", { name: "Lägg till alla som exempel" }).click();

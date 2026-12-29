@@ -11,11 +11,15 @@ import { PROJECT_TYPES, type ProjectType } from "@/domain/labels";
 
 export type Field = "propertyDesignation" | "propertyAddress" | "postalCode" | "city" | "municipalityId" | "title" | "projectType" | "houseModel" | "description" | "externalReference" | "assignedTo" | "firstName" | "lastName" | "email" | "phone";
 export type Values = Record<Field, string>;
-const STEPS: { title: string; fields: Field[] }[] = [
+const GROUPS: { title: string; fields: Field[] }[] = [
   { title: "Fastighet", fields: ["propertyDesignation", "propertyAddress", "postalCode", "city", "municipalityId"] },
   { title: "Projekt", fields: ["title", "projectType", "houseModel", "description", "externalReference", "assignedTo"] },
   { title: "Slutkund", fields: ["firstName", "lastName", "email", "phone"] },
-  { title: "Sammanfattning", fields: [] },
+
+];
+const STEPS = [
+  { title: "Uppgifter", fields: GROUPS.flatMap((group) => group.fields) },
+  { title: "Kontrollera och skapa", fields: [] },
 ];
 export const LABEL: Record<Field, string> = {
   propertyDesignation: "Fastighetsbeteckning", propertyAddress: "Gatuadress", postalCode: "Postnummer", city: "Ort", municipalityId: "Kommun", title: "Projektnamn", projectType: "Typ av åtgärd",
@@ -63,12 +67,35 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
     sessionStorage.setItem(draftKey, JSON.stringify(next));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: validate(field, value) ?? undefined }));
   };
-  const goTo = (n: number) => { setStep(n); requestAnimationFrame(() => heading.current?.focus()); };
+  const goTo = (n: number, field?: Field) => {
+    setStep(n);
+    requestAnimationFrame(() => {
+      const target = field ? document.getElementById(field) : heading.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    });
+  };
+  const demoMunicipality = municipalities.find((m) => m.name === "Göteborg");
+  const useExample = () => {
+    if (!demoMunicipality) return;
+    const number = Math.floor(Math.random() * 9000) + 1000;
+    const sample = { ...empty(), municipalityId: demoMunicipality.id, propertyDesignation: `Exempeltomten 7:${number}`,
+      title: `Villa Exempel ${number}`, projectType: "new_single_family_house", firstName: "Kim", lastName: "Exempel", email: "kim@slutkund.example" };
+    setValues(sample);
+    sessionStorage.setItem(draftKey, JSON.stringify(sample));
+    setErrors({});
+    goTo(1);
+  };
   const next = () => {
     const found = Object.fromEntries(STEPS[step]!.fields.map((f) => [f, validate(f, values[f])] as const).filter(([, e]) => e)) as Partial<Record<Field, string>>;
     setErrors(found);
     const first = STEPS[step]!.fields.find((f) => found[f]);
-    if (first) document.getElementById(first)?.focus();
+    if (first) {
+      const el = document.getElementById(first);
+      const details = el?.closest("details");
+      if (details) details.open = true;
+      el?.focus();
+    }
     else goTo(step + 1);
   };
   const submit = () => run(() => createCase({ ...values, projectType: values.projectType as ProjectType }), {
@@ -108,30 +135,40 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
           </li>
         ))}
       </ol>
-      <form className="card p-5 sm:p-8" noValidate onSubmit={(e) => { e.preventDefault(); if (step === 3) submit(); else next(); }}>
-        <h2 ref={heading} tabIndex={-1} className="mb-1 text-xl font-semibold outline-none">{STEPS[step]!.title}</h2>
-        <p className="mb-6 text-sm text-muted">Steg {step + 1} av {STEPS.length} · Dina uppgifter sparas i den här fliken tills ärendet skapas.</p>
-        {step === 0 && <div className="grid gap-5 sm:grid-cols-6">
-          {input("propertyDesignation", { className: "sm:col-span-6", hint: "Trakt och nummer, till exempel Hovås 12:34. Ta med namnet men inte kommunen." })}
-          {input("propertyAddress", { optional: true, className: "sm:col-span-6" })}
-          {input("postalCode", { optional: true, className: "sm:col-span-2", inputMode: "numeric" })}{input("city", { optional: true, className: "sm:col-span-4" })}
-          {input("municipalityId", { className: "sm:col-span-6", options: municipalities.map((m) => ({ value: m.id, label: m.name })) })}
+      <form className="card p-5 sm:p-8" noValidate onSubmit={(e) => { e.preventDefault(); if (step === 1) submit(); else next(); }}>
+        <h2 ref={heading} tabIndex={-1} className="mb-1 text-xl font-semibold outline-none scroll-mt-24">{STEPS[step]!.title}</h2>
+        <p className="mb-5 text-sm text-muted">{step === 0 ? "Uppgifterna sparas i den här fliken. Använd påhittade uppgifter i demon." : "Kontrollera uppgifterna. I nästa steg lägger du till ritningar. Inget skickas till kommunen nu."}</p>
+        {step === 0 && <div className="space-y-6">
+          {demoMunicipality && !Object.entries(values).some(([key, value]) => key !== "assignedTo" && value) &&
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-pine-100 p-4">
+              <p className="text-sm">Vill du prova utan att skriva in uppgifter?</p>
+              <button type="button" className={button("dark","sm")} onClick={useExample}>Fyll i ett exempel</button>
+            </div>}
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-3 text-lg font-semibold">Vad ska byggas och var?</legend>
+            {input("propertyDesignation", { hint: "Till exempel Hovås 12:34" })}
+            {input("municipalityId", { options: municipalities.map((m) => ({ value: m.id, label: m.name })) })}
+            {input("projectType", { options: Object.entries(PROJECT_TYPES).map(([value, t]) => ({ value, label: t.label })) })}
+            {input("title", { hint: "Ett namn du känner igen, t.ex. Villa Hovås" })}
+          </fieldset>
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-3 text-lg font-semibold">Vem ska skriva under fullmakten?</legend>
+            {input("firstName")}{input("lastName")}
+            {input("email", { type: "email", hint: "Du väljer själv när fullmakten ska skickas." })}
+            {input("assignedTo", { options: members.map((m) => ({ value: m.id, label: m.name })) })}
+          </fieldset>
+          <details className="rounded-xl border border-line p-4">
+            <summary className="font-medium">Adress, husmodell och fler uppgifter (valfritt)</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {input("propertyAddress")}{input("postalCode", { inputMode: "numeric" })}{input("city")}{input("phone", { type: "tel" })}
+              {input("houseModel")}{input("externalReference")}{input("description", { area: true, className: "sm:col-span-2" })}
+            </div>
+          </details>
         </div>}
-        {step === 1 && <div className="grid gap-5 sm:grid-cols-2">
-          {input("title")}{input("projectType", { options: Object.entries(PROJECT_TYPES).map(([value, t]) => ({ value, label: t.label })) })}
-          <p className="rounded-xl bg-info-soft px-4 py-3 text-sm sm:col-span-2">Alla åtgärder kräver inte bygglov. Reglerna ändrades den 1 december 2025. Kontrollera med kommunen eller <a className="font-medium underline underline-offset-2" href="https://www.boverket.se/sv/byggande/bygglov-rivningslov-marklov-och-anmalan/vad-far-jag-bygga-utan-bygglov/" target="_blank" rel="noreferrer">Boverket</a> om du är osäker.</p>
-          {input("houseModel", { optional: true })}{input("externalReference", { optional: true })}
-          {input("assignedTo", { className: "sm:col-span-2", options: members.map((m) => ({ value: m.id, label: m.name })) })}
-          {input("description", { optional: true, area: true, className: "sm:col-span-2" })}
-        </div>}
-        {step === 2 && <div className="grid gap-5 sm:grid-cols-2">
-          {input("firstName")}{input("lastName")}{input("email", { type: "email", hint: "Fullmakten skickas hit för signering." })}{input("phone", { optional: true, type: "tel" })}
-          <p className="rounded-xl bg-canvas px-4 py-3 text-sm text-muted sm:col-span-2">Personnummer behövs inte här. Använd bara påhittade personer i demon.</p>
-        </div>}
-        {step === 3 && <div className="space-y-6">
-          {STEPS.slice(0, 3).map((s, i) => (
+        {step === 1 && <div className="space-y-6">
+          {GROUPS.map((s) => (
             <section key={s.title}>
-              <div className="mb-2 flex items-center justify-between border-b border-line pb-2"><h3 className="font-semibold">{s.title}</h3><button type="button" onClick={() => goTo(i)} className={button("ghost", "sm")} aria-label={`Ändra ${s.title.toLowerCase()}`}>Ändra</button></div>
+              <div className="mb-2 flex items-center justify-between border-b border-line pb-2"><h3 className="font-semibold">{s.title}</h3><button type="button" onClick={() => goTo(0, s.fields[0])} className={button("ghost", "sm")} aria-label={`Ändra ${s.title.toLowerCase()}`}>Ändra</button></div>
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{s.fields.filter((f) => values[f]).map((f) => <div key={f}><dt className="text-sm text-muted">{LABEL[f]}</dt><dd className="font-medium">{display(f)}</dd></div>)}</dl>
             </section>
           ))}
@@ -139,7 +176,7 @@ export function NewCaseForm({ municipalities, members, requirements, userId }: {
         </div>}
         <div className="mt-8 flex justify-between gap-3">
           {step > 0 ? <button type="button" className={button("outline")} onClick={() => goTo(step - 1)}>Tillbaka</button> : <span />}
-          <button className={button("primary")} disabled={pending}>{step < 3 ? "Fortsätt" : pending ? "Skapar…" : "Skapa bygglovsärende"}</button>
+          <button className={button("primary")} disabled={pending}>{step < 1 ? "Fortsätt" : pending ? "Skapar…" : "Skapa bygglovsärende"}</button>
         </div>
       </form>
     </div>

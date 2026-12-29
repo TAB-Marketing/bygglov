@@ -6,6 +6,7 @@ import { useState } from "react";
 import { simulateInbound, type SimulationResult } from "@/app/actions";
 import { SCENARIOS, type ScenarioContext } from "@/demo/scenarios";
 import { MATCH_LABEL } from "@/domain/email-matching";
+import { DemoSwitch } from "@/components/case/demo-switch";
 import { EMAIL_CLASS, STATUS } from "@/domain/labels";
 import type { CaseStatus } from "@/domain/types";
 import { Badge, button, Empty, Facts } from "../ui/primitives";
@@ -74,6 +75,7 @@ function Result({ result: r }: { result: SimulationResult }) {
       {p.evidence.length > 0 && <div><h3 className="text-sm text-muted">Bygger på de här meningarna</h3><ul className="mt-1 space-y-1.5">{[...new Set(p.evidence.map((e) => e.quote))].map((q) => <li key={q} className="rounded-lg bg-canvas px-3 py-2">”{q}”</li>)}</ul></div>}
       <div className="flex flex-wrap gap-2">
         {(r.status === "pending_review" || r.status === "unmatched") && <Link href={`/admin/inbox?mejl=${r.emailId}`} className={button("primary", "sm")}>Hantera mejlet<ArrowRight size={15} aria-hidden /></Link>}
+        {r.caseId && r.status === "processed" && <DemoSwitch caseId={r.caseId} label="Visa resultatet som byggföretag" />}
         {r.caseId && <Link href={`/admin/reviews/${r.caseId}?flik=historik`} className={button("outline", "sm")}>Öppna ärendet</Link>}
       </div>
       <details><summary className="text-sm font-medium">Visa tolkningen som JSON</summary><pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-pine-950 p-4 text-xs text-white">{JSON.stringify(p, null, 2)}</pre></details>
